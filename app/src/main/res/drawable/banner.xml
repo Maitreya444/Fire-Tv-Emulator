@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 320x180 Fire TV home-screen banner: placeholder until we draw the real one. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <path android:fillColor="#0A120E" android:pathData="M0,0h320v180h-320z" />
+    <!-- K -->
+    <path android:fillColor="#3FF0A0" android:pathData="M58,60h12v60h-12zM70,84h12v12h-12zM82,72h12v12h-12zM94,60h12v12h-12zM82,96h12v12h-12zM94,108h12v12h-12z" />
+    <!-- H -->
+    <path android:fillColor="#3FF0A0" android:pathData="M118,60h12v60h-12zM130,84h24v12h-24zM154,60h12v60h-12z" />
+    <!-- E -->
+    <path android:fillColor="#3FF0A0" android:pathData="M178,60h12v60h-12zM190,60h24v12h-24zM190,84h18v12h-18zM190,108h24v12h-24z" />
+    <!-- L -->
+    <path android:fillColor="#3FF0A0" android:pathData="M226,60h12v60h-12zM238,108h24v12h-24z" />
+</vector>

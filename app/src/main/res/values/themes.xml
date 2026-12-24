@@ -1,0 +1,10 @@
+<resources>
+    <style name="Theme.Khel" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/khel_bg</item>
+        <item name="android:windowFullscreen">true</item>
+    </style>
+    <color name="khel_bg">#0A120E</color>
+    <color name="khel_green">#3FF0A0</color>
+    <color name="khel_text">#E9FFF4</color>
+    <color name="khel_dim">#B9D6C8</color>
+</resources>

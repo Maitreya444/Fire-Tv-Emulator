@@ -1,0 +1,29 @@
+# Build output
+build/
+.cxx/
+.externalNativeBuild/
+app/build/
+*.apk
+*.aab
+
+# Android Studio / Gradle
+.gradle/
+.idea/
+*.iml
+local.properties
+captures/
+
+# Your own game files never go in Git (homebrew in app/src/main/assets/games/ is fine)
+*.nes
+*.sfc
+*.smc
+*.gb
+*.gbc
+*.gen
+*.bin
+*.zip
+!app/src/main/assets/games/**
+
+# Saves
+*.srm
+*.state

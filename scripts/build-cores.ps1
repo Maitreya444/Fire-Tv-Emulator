@@ -28,7 +28,16 @@ $Names = @{
 $Abis = @("armeabi-v7a", "arm64-v8a")  # 32-bit for older sticks, 64-bit for newer
 
 if (-not $Ndk) {
-    $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { Join-Path $env:LOCALAPPDATA "Android\Sdk" }
+    # Same SDK as Gradle: local.properties first (written as F\:/Android/Sdk or
+    # F\:\\Android\\Sdk), then ANDROID_HOME, then Android Studio's default folder.
+    $sdk = $null
+    $localProps = Join-Path $Root "local.properties"
+    if (Test-Path $localProps) {
+        $line = Get-Content $localProps | Where-Object { $_ -match '^\s*sdk\.dir\s*=' } | Select-Object -First 1
+        if ($line) { $sdk = ($line -replace '^\s*sdk\.dir\s*=\s*', '') -replace '\\(.)', '$1' }
+    }
+    if (-not $sdk) { $sdk = $env:ANDROID_HOME }
+    if (-not $sdk) { $sdk = Join-Path $env:LOCALAPPDATA "Android\Sdk" }
     $ndkRoot = Join-Path $sdk "ndk"
     if (-not (Test-Path $ndkRoot)) { throw "NDK not found. Install it from Android Studio's SDK Manager." }
     $Ndk = (Get-ChildItem $ndkRoot -Directory | Sort-Object Name -Descending | Select-Object -First 1).FullName
@@ -39,23 +48,51 @@ Write-Host "Using NDK: $Ndk"
 if ($Cores.Count -eq 0) { $Cores = $Names.Keys | Where-Object { Test-Path (Join-Path $Root "cores\$_") } }
 if ($Cores.Count -eq 0) { throw "No cores in cores/. Add them first (see cores/README.md)." }
 
-foreach ($core in $Cores) {
-    $dir = Join-Path $Root "cores\$core"
-    $mk = Get-ChildItem $dir -Recurse -Filter "Android.mk" |
-        Where-Object { $_.Directory.Name -eq "jni" } | Select-Object -First 1
-    if (-not $mk) { Write-Warning "${core}: no jni/Android.mk found, skipped"; continue }
-    $project = $mk.Directory.Parent.FullName
-    Write-Host "`n== Building $core in $project"
-    & $NdkBuild -C $project "APP_ABI=$($Abis -join ' ')" "-j$([Environment]::ProcessorCount)"
-    if ($LASTEXITCODE -ne 0) { throw "$core failed to build" }
-
-    foreach ($abi in $Abis) {
-        $so = Get-ChildItem (Join-Path $project "libs\$abi") -Filter "*.so" | Select-Object -First 1
-        if (-not $so) { throw "${core}: no .so produced for $abi" }
-        $dest = Join-Path $Root "app\src\main\jniLibs\$abi"
-        New-Item -ItemType Directory -Force $dest | Out-Null
-        Copy-Item $so.FullName (Join-Path $dest "lib$($Names[$core])_libretro.so") -Force
-        Write-Host "   $abi -> lib$($Names[$core])_libretro.so"
+# ndk-build can't handle spaces in paths. If this folder has one, build through
+# a temporary junction (a folder link) whose path has none.
+$BuildRoot = $Root
+$Link = $null
+if ($Root -match '\s') {
+    $linkParent = @($env:TEMP, $env:PUBLIC, "$env:SystemDrive\") |
+        Where-Object { $_ -and $_ -notmatch '\s' -and (Test-Path $_) } | Select-Object -First 1
+    # Always the same name, so a second run only rebuilds what changed.
+    $Link = Join-Path $linkParent "khel-cores"
+    $old = Get-Item $Link -ErrorAction SilentlyContinue
+    if ($old) {
+        if ($old.LinkType -ne "Junction") { throw "$Link is in the way. Move it, then try again." }
+        [IO.Directory]::Delete($Link)  # left over from an interrupted build
     }
+    New-Item -ItemType Junction -Path $Link -Target $Root | Out-Null
+    $BuildRoot = $Link
+}
+
+try {
+    foreach ($core in $Cores) {
+        $dir = Join-Path $Root "cores\$core"
+        $mk = Get-ChildItem $dir -Recurse -Filter "Android.mk" |
+            Where-Object { $_.Directory.Name -eq "jni" } | Select-Object -First 1
+        if (-not $mk) { Write-Warning "${core}: no jni/Android.mk found, skipped"; continue }
+        $project = $BuildRoot + $mk.Directory.Parent.FullName.Substring($Root.Length)
+        # Build output goes to build/ (ignored by Git), so the submodule stays clean.
+        $out = "$BuildRoot\build\cores\$core".Replace('\', '/')
+        Write-Host "`n== Building $core in $project"
+        # An absolute NDK_PROJECT_PATH matters: with a relative one, the cores'
+        # makefiles look for their sources in jni/jni/.
+        # APP_SHORT_COMMANDS keeps the link command under Windows' length limit.
+        & $NdkBuild -C $project "NDK_PROJECT_PATH=$($project.Replace('\', '/'))" "APP_ABI=$($Abis -join ' ')" "APP_SHORT_COMMANDS=true" "NDK_OUT=$out/obj" "NDK_LIBS_OUT=$out/libs" "-j$([Environment]::ProcessorCount)"
+        if ($LASTEXITCODE -ne 0) { throw "$core failed to build" }
+
+        foreach ($abi in $Abis) {
+            $so = Get-ChildItem "$out/libs/$abi" -Filter "*.so" | Select-Object -First 1
+            if (-not $so) { throw "${core}: no .so produced for $abi" }
+            $dest = Join-Path $Root "app\src\main\jniLibs\$abi"
+            New-Item -ItemType Directory -Force $dest | Out-Null
+            Copy-Item $so.FullName (Join-Path $dest "lib$($Names[$core])_libretro.so") -Force
+            Write-Host "   $abi -> lib$($Names[$core])_libretro.so"
+        }
+    }
+} finally {
+    # Removes only the link, never the folder it points to.
+    if ($Link -and (Test-Path $Link)) { [IO.Directory]::Delete($Link) }
 }
 Write-Host "`nDone. Rebuild and reinstall the app in Android Studio."

@@ -53,6 +53,7 @@ class GameActivity : Activity(), InputManager.InputDeviceListener {
     private var handle = 0L
     private var menu: AlertDialog? = null
     private val ui = Handler(Looper.getMainLooper())
+    private var usualPriority = Process.THREAD_PRIORITY_DEFAULT
     private lateinit var renderer: Renderer
     private val vsync = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
@@ -124,6 +125,9 @@ class GameActivity : Activity(), InputManager.InputDeviceListener {
         super.onResume()
         if (handle == 0L) return
         glView.onResume()
+        // This thread starts every frame; at its usual priority it waited up to 5 ms for others.
+        usualPriority = Process.getThreadPriority(Process.myTid())
+        Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
         Choreographer.getInstance().postFrameCallback(vsync)
         NativeEngine.startAudio(handle)
         bluetoothWaker.start()
@@ -137,6 +141,7 @@ class GameActivity : Activity(), InputManager.InputDeviceListener {
             NativeEngine.setPaused(handle, true)  // also writes an auto save
             NativeEngine.stopAudio(handle)
             glView.onPause()  // returns once the GL thread has stopped drawing
+            Process.setThreadPriority(usualPriority)
         }
         super.onPause()
     }
@@ -379,7 +384,9 @@ class GameActivity : Activity(), InputManager.InputDeviceListener {
         fun takeSkip(): Boolean = skip.getAndSet(false)
 
         override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
-            Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY)
+            // This thread makes the sound as well as the picture. At display priority it sometimes
+            // waited 4-7 ms for other apps' threads, and then the picture came a refresh late.
+            Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
             NativeEngine.surfaceCreated(handle)
         }
 

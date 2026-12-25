@@ -11,11 +11,11 @@ namespace {
 
 const char* const kVertex = R"(
 attribute vec2 a_pos;
-uniform vec2 u_uv_max;
-varying vec2 v_uv;
+uniform vec2 u_tex_size;   // texture size in texels
+varying vec2 v_pos;        // where on the picture, in texels, plus a half
 void main() {
     // Texture row 0 is the top of the picture, so flip Y.
-    v_uv = vec2((a_pos.x + 1.0) * 0.5, (1.0 - a_pos.y) * 0.5) * u_uv_max;
+    v_pos = vec2((a_pos.x + 1.0) * 0.5, (1.0 - a_pos.y) * 0.5) * u_tex_size + 0.5;
     gl_Position = vec4(a_pos, 0.0, 1.0);
 }
 )";
@@ -28,35 +28,41 @@ precision highp float;
 precision mediump float;
 #endif
 uniform sampler2D u_tex;
-uniform float u_swap;      // 1.0 when the texture holds B,G,R (XRGB8888)
-uniform vec2 u_tex_size;   // texture size in texels
 uniform vec2 u_texel;      // 1 / texture size
-uniform vec2 u_scale;      // whole screen pixels per texel, at least 1
-varying vec2 v_uv;
-vec4 fix(vec4 c) { return mix(c, c.bgra, u_swap); }
+uniform vec2 u_origin;     // takes the half in v_pos off again
+varying vec2 v_pos;
 )";
 
+// XRGB8888 pictures have their colours in the order B, G, R.
+const char* const kColoursAsIs = "#define COLOUR(c) (c)\n";
+const char* const kColoursSwapped = "#define COLOUR(c) vec4((c).bgr, 1.0)\n";
+
 const char* const kSmooth = R"(
-void main() { gl_FragColor = vec4(fix(texture2D(u_tex, v_uv)).rgb, 1.0); }
+void main() { gl_FragColor = COLOUR(texture2D(u_tex, v_pos * u_texel + u_origin)); }
 )";
 
 // Sharp bilinear: scale each texel up by a whole number with "nearest", then
 // blend only the thin seam between texels. Pixels look crisp and equal-sized
-// at any stretch. Close to an edge between texels we move across it `scale` times
-// faster; everywhere else we stay on the texel's centre. This runs for all two
-// million pixels of the TV, 60 times a second, so it is kept to a few steps.
+// at any stretch. floor(v_pos) is the closest edge between two texels: near it we
+// move across `scale` times faster; everywhere else we stay on a texel's centre.
+//
+// This runs for every pixel of the screen, so it is written for the stick's GPU:
+// no work that the vertex shader can do, and a clamp to 0..1, which is free there
+// (other limits aren't). It takes 1.7 ms a picture; the obvious way took 3.6 ms.
 const char* const kCrisp = R"(
+uniform vec2 u_scale;      // whole screen pixels per texel, at least 1
+uniform vec2 u_offset;     // (1 - scale) / 2
 void main() {
-    vec2 p = v_uv * u_tex_size;
-    vec2 edge = floor(p + 0.5);
-    p = edge + clamp((p - edge) * u_scale, -0.5, 0.5);
-    gl_FragColor = vec4(fix(texture2D(u_tex, p * u_texel)).rgb, 1.0);
+    vec2 edge = floor(v_pos);
+    vec2 across = clamp((v_pos - edge) * u_scale + u_offset, 0.0, 1.0);
+    gl_FragColor = COLOUR(texture2D(u_tex, (edge + across) * u_texel + u_origin));
 }
 )";
 
 // A picture is uploaded in strips of this size. The Fire TV Stick's PowerVR
 // driver copies small pieces itself, but hands big ones to the GPU and waits:
-// a whole NES picture took 3.5 ms that way, three strips take 1.3 ms.
+// a whole NES picture took 3.5 ms that way, three strips take 1.3 ms. Only used
+// when SharedTexture isn't possible, which is quicker still.
 constexpr std::size_t kUploadStripBytes = 40 * 1024;
 
 GLuint compile(GLenum type, const char* source) {
@@ -77,9 +83,10 @@ GLuint compile(GLenum type, const char* source) {
 
 }  // namespace
 
-GlRenderer::Program GlRenderer::build(const char* fragment_body) {
+GlRenderer::Program GlRenderer::build(const char* fragment_body, PixelFormat format) {
     Program p;
-    std::string fragment = std::string(kHeader) + fragment_body;
+    const char* colours = format == PixelFormat::XRGB8888 ? kColoursSwapped : kColoursAsIs;
+    const std::string fragment = std::string(kHeader) + colours + fragment_body;
     const GLuint vs = compile(GL_VERTEX_SHADER, kVertex);
     const GLuint fs = compile(GL_FRAGMENT_SHADER, fragment.c_str());
     if (!vs || !fs) return p;
@@ -99,18 +106,17 @@ GlRenderer::Program GlRenderer::build(const char* fragment_body) {
     }
     p.pos = glGetAttribLocation(p.id, "a_pos");
     p.tex = glGetUniformLocation(p.id, "u_tex");
-    p.swap = glGetUniformLocation(p.id, "u_swap");
     p.tex_size = glGetUniformLocation(p.id, "u_tex_size");
     p.texel = glGetUniformLocation(p.id, "u_texel");
+    p.origin = glGetUniformLocation(p.id, "u_origin");
     p.scale = glGetUniformLocation(p.id, "u_scale");
-    p.uv_max = glGetUniformLocation(p.id, "u_uv_max");
+    p.offset = glGetUniformLocation(p.id, "u_offset");
     return p;
 }
 
-bool GlRenderer::init() {
-    crisp_program_ = build(kCrisp);
-    smooth_program_ = build(kSmooth);
-
+void GlRenderer::init() {
+    crisp_program_ = smooth_program_ = {};  // built with the first picture, for its format
+    for (SharedTexture& shared : shared_) shared.release();
     glGenTextures(static_cast<GLsizei>(kTextures), textures_.data());
     for (const GLuint texture : textures_) {
         glBindTexture(GL_TEXTURE_2D, texture);
@@ -130,7 +136,6 @@ bool GlRenderer::init() {
     tex_w_ = tex_h_ = 0;
     uploaded_serial_ = 0;
     has_texture_data_ = false;
-    return crisp_program_.id != 0 && smooth_program_.id != 0;
 }
 
 void GlRenderer::resize(int width, int height) {
@@ -138,23 +143,45 @@ void GlRenderer::resize(int width, int height) {
     screen_h_ = height;
 }
 
-void GlRenderer::upload(const FrameView& frame) {
-    const bool rgba = frame.format == PixelFormat::XRGB8888;
-    const GLenum format = rgba ? GL_RGBA : GL_RGB;
-    const GLenum type = rgba ? GL_UNSIGNED_BYTE : GL_UNSIGNED_SHORT_5_6_5;
-    glPixelStorei(GL_UNPACK_ALIGNMENT, rgba ? 4 : 2);  // rows are tightly packed
-    const auto w = static_cast<GLsizei>(frame.width);
-    const auto h = static_cast<GLsizei>(frame.height);
-    if (frame.width != tex_w_ || frame.height != tex_h_ || frame.format != tex_format_) {
-        for (const GLuint texture : textures_) {
-            glBindTexture(GL_TEXTURE_2D, texture);
-            glTexImage2D(GL_TEXTURE_2D, 0, static_cast<GLint>(format), w, h, 0, format, type, frame.data);
+void GlRenderer::allocate_textures(const FrameView& frame) {
+    use_shared_ = true;
+    for (std::size_t i = 0; i < kTextures && use_shared_; ++i) {
+        glBindTexture(GL_TEXTURE_2D, textures_[i]);
+        use_shared_ = shared_[i].attach_to_bound_texture(frame.width, frame.height, frame.format);
+    }
+    if (!use_shared_) {
+        const bool rgba = frame.format == PixelFormat::XRGB8888;
+        const GLenum format = rgba ? GL_RGBA : GL_RGB;
+        for (std::size_t i = 0; i < kTextures; ++i) {
+            shared_[i].release();
+            glBindTexture(GL_TEXTURE_2D, textures_[i]);
+            glTexImage2D(GL_TEXTURE_2D, 0, static_cast<GLint>(format), static_cast<GLsizei>(frame.width),
+                         static_cast<GLsizei>(frame.height), 0, format,
+                         rgba ? GL_UNSIGNED_BYTE : GL_UNSIGNED_SHORT_5_6_5, nullptr);
         }
-        tex_w_ = frame.width;
-        tex_h_ = frame.height;
-        tex_format_ = frame.format;
-    } else {
-        current_ = (current_ + 1) % kTextures;
+    }
+    tex_w_ = frame.width;
+    tex_h_ = frame.height;
+    if (!crisp_program_.id || frame.format != tex_format_) {
+        glDeleteProgram(crisp_program_.id);
+        glDeleteProgram(smooth_program_.id);
+        crisp_program_ = build(kCrisp, frame.format);
+        smooth_program_ = build(kSmooth, frame.format);
+    }
+    tex_format_ = frame.format;
+    KHEL_LOGI("picture: %ux%u, %s", tex_w_, tex_h_, use_shared_ ? "shared memory" : "copied by the driver");
+}
+
+void GlRenderer::upload(const FrameView& frame) {
+    if (frame.width != tex_w_ || frame.height != tex_h_ || frame.format != tex_format_) allocate_textures(frame);
+    current_ = (current_ + 1) % kTextures;
+    if (!use_shared_ || !shared_[current_].write(frame)) {
+        const bool rgba = frame.format == PixelFormat::XRGB8888;
+        const GLenum format = rgba ? GL_RGBA : GL_RGB;
+        const GLenum type = rgba ? GL_UNSIGNED_BYTE : GL_UNSIGNED_SHORT_5_6_5;
+        const auto w = static_cast<GLsizei>(frame.width);
+        const auto h = static_cast<GLsizei>(frame.height);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, rgba ? 4 : 2);  // rows are tightly packed
         glBindTexture(GL_TEXTURE_2D, textures_[current_]);
         const std::size_t row_bytes = frame.width * (rgba ? 4u : 2u);
         const GLsizei strip = std::max<GLsizei>(1, static_cast<GLsizei>(kUploadStripBytes / row_bytes));
@@ -181,13 +208,17 @@ void GlRenderer::draw(const FrameView& frame, const Rect& vp) {
     glUseProgram(p.id);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, textures_[current_]);
+    const auto tex_w = static_cast<float>(tex_w_), tex_h = static_cast<float>(tex_h_);
     glUniform1i(p.tex, 0);
-    glUniform1f(p.swap, tex_format_ == PixelFormat::XRGB8888 ? 1.0f : 0.0f);
-    glUniform2f(p.tex_size, static_cast<float>(tex_w_), static_cast<float>(tex_h_));
-    glUniform2f(p.texel, 1.0f / static_cast<float>(tex_w_), 1.0f / static_cast<float>(tex_h_));
-    glUniform2f(p.scale, std::max(1.0f, std::floor(static_cast<float>(vp.width) / static_cast<float>(tex_w_))),
-                std::max(1.0f, std::floor(static_cast<float>(vp.height) / static_cast<float>(tex_h_))));
-    glUniform2f(p.uv_max, 1.0f, 1.0f);
+    glUniform2f(p.tex_size, tex_w, tex_h);
+    glUniform2f(p.texel, 1.0f / tex_w, 1.0f / tex_h);
+    glUniform2f(p.origin, -0.5f / tex_w, -0.5f / tex_h);
+    if (crisp_) {
+        const float scale_x = std::max(1.0f, std::floor(static_cast<float>(vp.width) / tex_w));
+        const float scale_y = std::max(1.0f, std::floor(static_cast<float>(vp.height) / tex_h));
+        glUniform2f(p.scale, scale_x, scale_y);
+        glUniform2f(p.offset, 0.5f - 0.5f * scale_x, 0.5f - 0.5f * scale_y);
+    }
     glBindBuffer(GL_ARRAY_BUFFER, quad_);
     glEnableVertexAttribArray(static_cast<GLuint>(p.pos));
     glVertexAttribPointer(static_cast<GLuint>(p.pos), 2, GL_FLOAT, GL_FALSE, 0, nullptr);

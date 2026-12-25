@@ -19,6 +19,7 @@ khel/
 │     │  ├─ jni_bridge.cpp        the only C++ ← Kotlin door
 │     │  ├─ session.*             one open game: emulator + renderer + audio
 │     │  ├─ gl_renderer.*         OpenGL ES 2, crisp/smooth shaders
+│     │  ├─ shared_texture.*      a picture in memory the CPU and GPU share
 │     │  ├─ frame_timing.*        keeps finished pictures from queueing up
 │     │  ├─ oboe_audio.*          low-latency audio output
 │     │  └─ android_log.*         engine logs → logcat
@@ -83,8 +84,14 @@ eglSwapBuffers (GLSurfaceView)
 ```
 
 To be on screen two refreshes after its vsync, a picture must be finished (emulated, uploaded and
-drawn by the GPU) within about 17 ms. Miss that and it takes three. So: native code is optimised even
-in debug builds, and textures are uploaded in strips and rotated so the driver never waits.
+drawn by the GPU) within about 17 ms. Miss that and it takes three. So:
+
+- Native code is optimised even in debug builds.
+- The UI and game threads run at audio priority during a game. Below that, they sometimes waited
+  4-7 ms for other apps.
+- Pictures are written straight into memory the GPU draws from (`SharedTexture`, Android 8 and newer),
+  four buffers in turn so nobody waits. Elsewhere they are uploaded in strips.
+- The crisp shader runs for every pixel of the TV, so it does as little as it can.
 
 ## Input path for 2 players
 

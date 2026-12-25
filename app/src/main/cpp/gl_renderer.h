@@ -8,6 +8,8 @@
 // All methods run on the GL thread.
 #pragma once
 
+#include "shared_texture.h"
+
 #include "khel/emulator.h"
 #include "khel/viewport.h"
 
@@ -23,7 +25,7 @@ class GlRenderer {
 public:
     // Call from onSurfaceCreated. The EGL context may be new, so every GL
     // object is created again; the old ones died with the old context.
-    bool init();
+    void init();
     void resize(int width, int height);
     void set_crisp(bool crisp) noexcept { crisp_ = crisp; }
 
@@ -36,16 +38,20 @@ public:
 private:
     struct Program {
         GLuint id = 0;
-        GLint pos = -1, tex = -1, swap = -1, tex_size = -1, texel = -1, scale = -1, uv_max = -1;
+        GLint pos = -1, tex = -1, tex_size = -1, texel = -1, origin = -1, scale = -1, offset = -1;
     };
-    static Program build(const char* fragment);
+    static Program build(const char* fragment, PixelFormat format);
     void upload(const FrameView& frame);
 
     Program crisp_program_, smooth_program_;
-    // The GPU may still be reading the last picture. Writing the next one into
-    // another texture means the driver never has to wait for it.
-    static constexpr std::size_t kTextures = 3;
+    void allocate_textures(const FrameView& frame);
+
+    // The GPU may still be reading the last pictures (at most three are on their
+    // way to the TV), so each one goes into the next texture in turn.
+    static constexpr std::size_t kTextures = 4;
     std::array<GLuint, kTextures> textures_{};
+    std::array<SharedTexture, kTextures> shared_;  // the memory behind textures_, if use_shared_
+    bool use_shared_ = false;
     std::size_t current_ = 0;
     GLuint quad_ = 0;
     unsigned tex_w_ = 0, tex_h_ = 0;  // same for all textures

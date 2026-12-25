@@ -24,6 +24,8 @@ android {
                 // Optimised even in debug builds: without it, frames miss the TV's deadline.
                 arguments += listOf(
                     "-DANDROID_STL=c++_shared", "-DKHEL_BUILD_TESTS=OFF", "-DCMAKE_BUILD_TYPE=RelWithDebInfo",
+                    // Lets C++ check for functions newer than minSdk with __builtin_available.
+                    "-DANDROID_WEAK_API_DEFS=ON",
                 )
             }
         }

@@ -22,6 +22,7 @@ add_library(khel SHARED
     jni_bridge.cpp
     oboe_audio.cpp
     session.cpp
+    shared_texture.cpp
 )
 
 target_compile_options(khel PRIVATE -Wall -Wextra)

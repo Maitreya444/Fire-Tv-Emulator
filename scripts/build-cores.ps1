@@ -78,8 +78,9 @@ try {
         Write-Host "`n== Building $core in $project"
         # An absolute NDK_PROJECT_PATH matters: with a relative one, the cores'
         # makefiles look for their sources in jni/jni/.
+        # -O3: the NDK builds for small size by default, which costs frame time.
         # APP_SHORT_COMMANDS keeps the link command under Windows' length limit.
-        & $NdkBuild -C $project "NDK_PROJECT_PATH=$($project.Replace('\', '/'))" "APP_ABI=$($Abis -join ' ')" "APP_SHORT_COMMANDS=true" "NDK_OUT=$out/obj" "NDK_LIBS_OUT=$out/libs" "-j$([Environment]::ProcessorCount)"
+        & $NdkBuild -C $project "NDK_PROJECT_PATH=$($project.Replace('\', '/'))" "APP_ABI=$($Abis -join ' ')" "APP_SHORT_COMMANDS=true" "APP_CFLAGS=-O3" "NDK_OUT=$out/obj" "NDK_LIBS_OUT=$out/libs" "-j$([Environment]::ProcessorCount)"
         if ($LASTEXITCODE -ne 0) { throw "$core failed to build" }
 
         foreach ($abi in $Abis) {

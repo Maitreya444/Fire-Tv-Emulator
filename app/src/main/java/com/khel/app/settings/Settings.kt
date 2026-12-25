@@ -55,6 +55,10 @@ class Settings(context: Context) {
         get() = prefs.getFloat("screen.zoomShift", 0f)
         set(v) = prefs.edit().putFloat("screen.zoomShift", v.coerceIn(-1f, 1f)).apply()
 
+    /**
+     * Off by default: on an HD Fire TV Stick the extra work on each button press makes
+     * that picture miss its refresh, which costs the frame that run-ahead gains.
+     */
     var runahead: Boolean
         get() = prefs.getBoolean("runahead", false)
         set(v) = prefs.edit().putBoolean("runahead", v).apply()

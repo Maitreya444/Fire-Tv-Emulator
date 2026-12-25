@@ -2,6 +2,8 @@
 
 #include "khel/log.h"
 
+#include <algorithm>
+#include <cmath>
 #include <string>
 
 namespace khel::android {
@@ -28,7 +30,8 @@ precision mediump float;
 uniform sampler2D u_tex;
 uniform float u_swap;      // 1.0 when the texture holds B,G,R (XRGB8888)
 uniform vec2 u_tex_size;   // texture size in texels
-uniform vec2 u_out_size;   // viewport size in screen pixels
+uniform vec2 u_texel;      // 1 / texture size
+uniform vec2 u_scale;      // whole screen pixels per texel, at least 1
 varying vec2 v_uv;
 vec4 fix(vec4 c) { return mix(c, c.bgra, u_swap); }
 )";
@@ -39,18 +42,22 @@ void main() { gl_FragColor = vec4(fix(texture2D(u_tex, v_uv)).rgb, 1.0); }
 
 // Sharp bilinear: scale each texel up by a whole number with "nearest", then
 // blend only the thin seam between texels. Pixels look crisp and equal-sized
-// at any stretch.
+// at any stretch. Close to an edge between texels we move across it `scale` times
+// faster; everywhere else we stay on the texel's centre. This runs for all two
+// million pixels of the TV, 60 times a second, so it is kept to a few steps.
 const char* const kCrisp = R"(
 void main() {
-    vec2 texel = v_uv * u_tex_size;
-    vec2 scale = max(floor(u_out_size / u_tex_size), vec2(1.0));
-    vec2 base = floor(texel);
-    vec2 offset = fract(texel) - 0.5;
-    vec2 region = 0.5 - 0.5 / scale;
-    vec2 f = (offset - clamp(offset, -region, region)) * scale + 0.5;
-    gl_FragColor = vec4(fix(texture2D(u_tex, (base + f) / u_tex_size)).rgb, 1.0);
+    vec2 p = v_uv * u_tex_size;
+    vec2 edge = floor(p + 0.5);
+    p = edge + clamp((p - edge) * u_scale, -0.5, 0.5);
+    gl_FragColor = vec4(fix(texture2D(u_tex, p * u_texel)).rgb, 1.0);
 }
 )";
+
+// A picture is uploaded in strips of this size. The Fire TV Stick's PowerVR
+// driver copies small pieces itself, but hands big ones to the GPU and waits:
+// a whole NES picture took 3.5 ms that way, three strips take 1.3 ms.
+constexpr std::size_t kUploadStripBytes = 40 * 1024;
 
 GLuint compile(GLenum type, const char* source) {
     const GLuint shader = glCreateShader(type);
@@ -94,7 +101,8 @@ GlRenderer::Program GlRenderer::build(const char* fragment_body) {
     p.tex = glGetUniformLocation(p.id, "u_tex");
     p.swap = glGetUniformLocation(p.id, "u_swap");
     p.tex_size = glGetUniformLocation(p.id, "u_tex_size");
-    p.out_size = glGetUniformLocation(p.id, "u_out_size");
+    p.texel = glGetUniformLocation(p.id, "u_texel");
+    p.scale = glGetUniformLocation(p.id, "u_scale");
     p.uv_max = glGetUniformLocation(p.id, "u_uv_max");
     return p;
 }
@@ -103,12 +111,14 @@ bool GlRenderer::init() {
     crisp_program_ = build(kCrisp);
     smooth_program_ = build(kSmooth);
 
-    glGenTextures(1, &texture_);
-    glBindTexture(GL_TEXTURE_2D, texture_);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glGenTextures(static_cast<GLsizei>(kTextures), textures_.data());
+    for (const GLuint texture : textures_) {
+        glBindTexture(GL_TEXTURE_2D, texture);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    }
 
     static const GLfloat kQuad[] = {-1, -1, 1, -1, -1, 1, 1, 1};  // triangle strip
     glGenBuffers(1, &quad_);
@@ -132,17 +142,26 @@ void GlRenderer::upload(const FrameView& frame) {
     const bool rgba = frame.format == PixelFormat::XRGB8888;
     const GLenum format = rgba ? GL_RGBA : GL_RGB;
     const GLenum type = rgba ? GL_UNSIGNED_BYTE : GL_UNSIGNED_SHORT_5_6_5;
-    glBindTexture(GL_TEXTURE_2D, texture_);
     glPixelStorei(GL_UNPACK_ALIGNMENT, rgba ? 4 : 2);  // rows are tightly packed
     const auto w = static_cast<GLsizei>(frame.width);
     const auto h = static_cast<GLsizei>(frame.height);
     if (frame.width != tex_w_ || frame.height != tex_h_ || frame.format != tex_format_) {
-        glTexImage2D(GL_TEXTURE_2D, 0, static_cast<GLint>(format), w, h, 0, format, type, frame.data);
+        for (const GLuint texture : textures_) {
+            glBindTexture(GL_TEXTURE_2D, texture);
+            glTexImage2D(GL_TEXTURE_2D, 0, static_cast<GLint>(format), w, h, 0, format, type, frame.data);
+        }
         tex_w_ = frame.width;
         tex_h_ = frame.height;
         tex_format_ = frame.format;
     } else {
-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, format, type, frame.data);
+        current_ = (current_ + 1) % kTextures;
+        glBindTexture(GL_TEXTURE_2D, textures_[current_]);
+        const std::size_t row_bytes = frame.width * (rgba ? 4u : 2u);
+        const GLsizei strip = std::max<GLsizei>(1, static_cast<GLsizei>(kUploadStripBytes / row_bytes));
+        for (GLsizei y = 0; y < h; y += strip) {
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, y, w, std::min(strip, h - y), format, type,
+                            frame.data + static_cast<std::size_t>(y) * row_bytes);
+        }
     }
     uploaded_serial_ = frame.serial;
     has_texture_data_ = true;
@@ -161,11 +180,13 @@ void GlRenderer::draw(const FrameView& frame, const Rect& vp) {
     glViewport(vp.x, screen_h_ - (vp.y + vp.height), vp.width, vp.height);
     glUseProgram(p.id);
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, texture_);
+    glBindTexture(GL_TEXTURE_2D, textures_[current_]);
     glUniform1i(p.tex, 0);
     glUniform1f(p.swap, tex_format_ == PixelFormat::XRGB8888 ? 1.0f : 0.0f);
     glUniform2f(p.tex_size, static_cast<float>(tex_w_), static_cast<float>(tex_h_));
-    glUniform2f(p.out_size, static_cast<float>(vp.width), static_cast<float>(vp.height));
+    glUniform2f(p.texel, 1.0f / static_cast<float>(tex_w_), 1.0f / static_cast<float>(tex_h_));
+    glUniform2f(p.scale, std::max(1.0f, std::floor(static_cast<float>(vp.width) / static_cast<float>(tex_w_))),
+                std::max(1.0f, std::floor(static_cast<float>(vp.height) / static_cast<float>(tex_h_))));
     glUniform2f(p.uv_max, 1.0f, 1.0f);
     glBindBuffer(GL_ARRAY_BUFFER, quad_);
     glEnableVertexAttribArray(static_cast<GLuint>(p.pos));

@@ -9,6 +9,7 @@ khel/
 │     ├─ java/com/khel/app/
 │     │  ├─ NativeEngine.kt       the only Kotlin → C++ door
 │     │  ├─ MainActivity.kt       test game list (Look 3 library replaces it)
+│     │  ├─ GameListAdapter.kt    its rows, with covers
 │     │  ├─ data/Games.kt         consoles, scanning, where files live
 │     │  ├─ input/                RetroPad bits, ControllerMapper, PlayerSlots
 │     │  ├─ player/GameActivity   game screen, GL thread, pause menu
@@ -18,6 +19,7 @@ khel/
 │     │  ├─ jni_bridge.cpp        the only C++ ← Kotlin door
 │     │  ├─ session.*             one open game: emulator + renderer + audio
 │     │  ├─ gl_renderer.*         OpenGL ES 2, crisp/smooth shaders
+│     │  ├─ frame_timing.*        keeps finished pictures from queueing up
 │     │  ├─ oboe_audio.*          low-latency audio output
 │     │  └─ android_log.*         engine logs → logcat
 │     └─ jniLibs/<abi>/           cores from scripts/build-cores (not in Git)
@@ -33,7 +35,7 @@ khel/
 │  │  ├─ save_store.h, save_worker.h, bmp.h
 │  │  ├─ rom.h, zip_reader.h, console.h, game_scanner.h
 │  │  └─ log.h, dynamic_library.h, libretro_ext.h
-│  └─ tests/                      68 tests + fake_core.cpp (a stand-in core)
+│  └─ tests/                      70 tests + fake_core.cpp (a stand-in core)
 ├─ cores/                       libretro cores as git submodules, never edited
 ├─ third_party/libretro/        libretro.h (MIT)
 ├─ tools/desktop-runner/        runs a core on a PC, saves a screenshot
@@ -62,7 +64,7 @@ khel/
 ## One TV frame
 
 ```
-GLSurfaceView vsync → onDrawFrame
+Choreographer vsync (UI thread, after it delivered new input) → requestRender → onDrawFrame
   → Emulator::run_display_frame(now)
       FramePacer: 1 frame (locked to TV), or 0–2 (50 Hz game on 60 Hz TV)
       update_audio_ratio(): nudge ±0.5% to keep the audio cushion at its target
@@ -70,12 +72,18 @@ GLSurfaceView vsync → onDrawFrame
       Core::run()  → core asks input_state → InputState read right now (latest possible)
                    → on_video: copy frame (RGB1555 → RGB565)
                    → on_audio: resample → RingBuffer
-      [run-ahead: run hidden frame, snapshot, run visible frame, rewind]
+      [run-ahead: a button changed? rewind one frame and redo it with the new buttons, unseen;
+                  then snapshot and run this frame. One frame less delay, extra work only on changes]
       every 3 s: in-game save changed? → SaveWorker writes .srm
       every 60 s: snapshot → SaveWorker writes .auto.state (+ .bak, + .bmp)
   → compute_viewport(screen mode, aspect, fit) → GlRenderer::draw
-eglSwapBuffers (GLSurfaceView) waits for the next vsync
+  → FrameTiming: did recent pictures reach the TV late? then leave out one vsync, so the line drains
+eglSwapBuffers (GLSurfaceView)
 ```
+
+To be on screen two refreshes after its vsync, a picture must be finished (emulated, uploaded and
+drawn by the GPU) within about 17 ms. Miss that and it takes three. So: native code is optimised even
+in debug builds, and textures are uploaded in strips and rotated so the driver never waits.
 
 ## Input path for 2 players
 

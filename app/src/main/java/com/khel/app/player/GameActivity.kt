@@ -9,6 +9,8 @@ import android.opengl.GLSurfaceView
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
+import android.view.Choreographer
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -24,12 +26,18 @@ import com.khel.app.settings.ScreenMode
 import com.khel.app.settings.Settings
 import java.text.DateFormat
 import java.util.Date
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 
 /**
- * Plays one game. The GLSurfaceView's thread is the game thread: every TV
+ * Plays one game. The GLSurfaceView's thread is the game thread: once per TV
  * refresh it calls NativeEngine.drawFrame, which emulates and draws.
+ *
+ * The refresh comes from [vsync], not from the GL thread drawing as fast as it
+ * can: that kept two finished frames waiting in line, so every button press
+ * showed up two frames later. Android also hands over D-pad and stick movement
+ * just before it calls [vsync], so each frame starts with the newest input.
  */
 class GameActivity : Activity(), InputManager.InputDeviceListener {
 
@@ -43,6 +51,15 @@ class GameActivity : Activity(), InputManager.InputDeviceListener {
     private var handle = 0L
     private var menu: AlertDialog? = null
     private val ui = Handler(Looper.getMainLooper())
+    private lateinit var renderer: Renderer
+    private val vsync = object : Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            Choreographer.getInstance().postFrameCallback(this)
+            if (renderer.takeSkip()) return
+            renderer.frameTimeNanos = frameTimeNanos
+            glView.requestRender()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -80,11 +97,16 @@ class GameActivity : Activity(), InputManager.InputDeviceListener {
             if (result.startsWith("OK:")) toast(result.removePrefix("OK:"))
         }
 
+        renderer = Renderer(handle)
         glView = GLSurfaceView(this).apply {
             setEGLContextClientVersion(2)
+            setEGLConfigChooser(8, 8, 8, 0, 0, 0)  // no depth buffer: a flat picture needs none
             preserveEGLContextOnPause = true
-            setRenderer(Renderer(handle))
-            renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
+            // The TV hardware enlarges this to full size for free. Filling 1080p itself
+            // takes the stick's GPU so long that every picture arrives a refresh later.
+            holder.setFixedSize(PICTURE_WIDTH, PICTURE_HEIGHT)
+            setRenderer(renderer)
+            renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY  // when vsync asks
         }
         setContentView(glView)
         hideSystemBars()
@@ -95,12 +117,14 @@ class GameActivity : Activity(), InputManager.InputDeviceListener {
         super.onResume()
         if (handle == 0L) return
         glView.onResume()
+        Choreographer.getInstance().postFrameCallback(vsync)
         NativeEngine.startAudio(handle)
         if (menu == null) NativeEngine.setPaused(handle, false)
     }
 
     override fun onPause() {
         if (handle != 0L) {
+            Choreographer.getInstance().removeFrameCallback(vsync)
             NativeEngine.setPaused(handle, true)  // also writes an auto save
             NativeEngine.stopAudio(handle)
             glView.onPause()  // returns once the GL thread has stopped drawing
@@ -337,13 +361,30 @@ class GameActivity : Activity(), InputManager.InputDeviceListener {
 
     /** Runs on the GL thread. */
     private class Renderer(private val handle: Long) : GLSurfaceView.Renderer {
-        override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) = NativeEngine.surfaceCreated(handle)
+        /** The vsync being drawn; set by the UI thread. */
+        @Volatile var frameTimeNanos = System.nanoTime()
+
+        private val skip = AtomicBoolean(false)
+
+        /** True once when the engine asked to leave out one refresh. */
+        fun takeSkip(): Boolean = skip.getAndSet(false)
+
+        override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+            Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY)
+            NativeEngine.surfaceCreated(handle)
+        }
+
         override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) =
             NativeEngine.surfaceChanged(handle, width, height)
-        override fun onDrawFrame(gl: GL10?) = NativeEngine.drawFrame(handle, System.nanoTime())
+        override fun onDrawFrame(gl: GL10?) {
+            if (NativeEngine.drawFrame(handle, frameTimeNanos)) skip.set(true)
+        }
     }
 
     companion object {
+        private const val PICTURE_WIDTH = 1280
+        private const val PICTURE_HEIGHT = 720
+
         const val EXTRA_PATH = "path"
         const val EXTRA_CONSOLE = "console"
         const val EXTRA_CRC = "crc"

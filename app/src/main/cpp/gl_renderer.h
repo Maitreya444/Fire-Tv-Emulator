@@ -13,6 +13,8 @@
 
 #include <GLES2/gl2.h>
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 
 namespace khel::android {
@@ -34,15 +36,19 @@ public:
 private:
     struct Program {
         GLuint id = 0;
-        GLint pos = -1, tex = -1, swap = -1, tex_size = -1, out_size = -1, uv_max = -1;
+        GLint pos = -1, tex = -1, swap = -1, tex_size = -1, texel = -1, scale = -1, uv_max = -1;
     };
     static Program build(const char* fragment);
     void upload(const FrameView& frame);
 
     Program crisp_program_, smooth_program_;
-    GLuint texture_ = 0;
+    // The GPU may still be reading the last picture. Writing the next one into
+    // another texture means the driver never has to wait for it.
+    static constexpr std::size_t kTextures = 3;
+    std::array<GLuint, kTextures> textures_{};
+    std::size_t current_ = 0;
     GLuint quad_ = 0;
-    unsigned tex_w_ = 0, tex_h_ = 0;
+    unsigned tex_w_ = 0, tex_h_ = 0;  // same for all textures
     PixelFormat tex_format_ = PixelFormat::RGB565;
     std::uint64_t uploaded_serial_ = 0;
     bool has_texture_data_ = false;

@@ -123,9 +123,9 @@ JNIEXPORT void JNICALL Java_com_khel_app_NativeEngine_surfaceChanged(JNIEnv*, jo
     session(handle)->surface_changed(w, h);
 }
 
-JNIEXPORT void JNICALL Java_com_khel_app_NativeEngine_drawFrame(JNIEnv*, jobject, jlong handle,
+JNIEXPORT jboolean JNICALL Java_com_khel_app_NativeEngine_drawFrame(JNIEnv*, jobject, jlong handle,
                                                                 jlong frame_time_ns) {
-    session(handle)->draw_frame(frame_time_ns);
+    return session(handle)->draw_frame(frame_time_ns);
 }
 
 // ---- any thread ----

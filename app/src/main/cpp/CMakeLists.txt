@@ -17,6 +17,7 @@ find_package(oboe REQUIRED CONFIG)
 
 add_library(khel SHARED
     android_log.cpp
+    frame_timing.cpp
     gl_renderer.cpp
     jni_bridge.cpp
     oboe_audio.cpp
@@ -24,4 +25,4 @@ add_library(khel SHARED
 )
 
 target_compile_options(khel PRIVATE -Wall -Wextra)
-target_link_libraries(khel PRIVATE khel_engine oboe::oboe GLESv2 log android)
+target_link_libraries(khel PRIVATE khel_engine oboe::oboe EGL GLESv2 log android)

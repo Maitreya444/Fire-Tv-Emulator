@@ -17,8 +17,8 @@ namespace {
 // How far dynamic rate control may bend the audio speed: 0.5%, inaudible.
 constexpr double kMaxRateAdjust = 0.005;
 
-// Run-ahead switches itself off after this many TV frames in a row that
-// took more than 85% of the frame budget.
+// Run-ahead switches itself off after this many TV frames that took more than
+// 85% of the frame budget, with no quick redone frame in between.
 constexpr int kSlowFramesBeforeDisable = 30;
 
 // The audio cushion, in stereo frames (48 frames = 1 ms at 48 kHz). It starts at
@@ -151,7 +151,11 @@ void Emulator::run_display_frame(std::int64_t now_ns) {
 
     if (runahead_active_ && frames > 0) {
         const float budget_ms = static_cast<float>(1000.0 / config_.display_fps);
-        slow_frames_ = last_frame_ms_ > 0.85f * budget_ms ? slow_frames_ + 1 : 0;
+        // Redone frames are the expensive ones, so only a quick one of those
+        // proves that this game is fast enough.
+        if (last_frame_ms_ > 0.85f * budget_ms) ++slow_frames_;
+        else if (redid_frame_) slow_frames_ = 0;
+        redid_frame_ = false;
         if (slow_frames_ >= kSlowFramesBeforeDisable) {
             runahead_active_ = false;
             KHEL_LOGW("run-ahead turned off: this game needs %.1f ms of a %.1f ms frame", last_frame_ms_,
@@ -178,25 +182,41 @@ void Emulator::emulate_frame(bool show) {
         core_->set_output_enabled(true, true);
         return;
     }
-    // Run-ahead, one frame:
-    //  1. Run the real frame with sound but no picture.
-    //  2. Snapshot the console.
-    //  3. Run one more frame with the same buttons: show its picture, drop its sound.
-    //  4. Rewind to the snapshot, so the extra frame never "happened".
-    // The TV now shows the game one frame ahead, hiding one frame of the
-    // game's own built-in delay.
-    core_->set_output_enabled(false, true);
-    core_->run();
-    if (!core_->save_state(runahead_state_)) {
-        runahead_active_ = false;
-        core_->set_output_enabled(true, true);
-        KHEL_LOGW("run-ahead turned off: this core can't make save states");
-        return;
+    // Run-ahead: games need a frame or more before a button press shows. We hide
+    // one of those frames by pretending the press came one frame earlier:
+    //  1. Did any button change? Rewind to before the last frame and redo it,
+    //     unseen and unheard, with the buttons as they are now.
+    //  2. Snapshot the console, for the next time.
+    //  3. Run this frame as usual.
+    // Most frames have no change and cost no more than without run-ahead.
+    const FrameInput buttons = read_buttons();
+    const bool redo = snapshot_valid_ && buttons != frame_input_;
+    frame_input_ = buttons;  // what the core sees until the next frame
+    if (redo) {
+        core_->load_state(runahead_state_);
+        core_->set_output_enabled(false, false);
+        core_->run();
+        redid_frame_ = true;
     }
-    core_->set_output_enabled(show, false);
+    snapshot_valid_ = core_->save_state(runahead_state_);
+    if (!snapshot_valid_) {
+        runahead_active_ = false;
+        KHEL_LOGW("run-ahead turned off: this core can't make save states");
+    }
+    core_->set_output_enabled(show, true);
     core_->run();
-    core_->load_state(runahead_state_);
     core_->set_output_enabled(true, true);
+}
+
+Emulator::FrameInput Emulator::read_buttons() const noexcept {
+    FrameInput buttons{};
+    for (unsigned port = 0; port < InputState::kPorts; ++port) buttons[port] = input_.get(port);
+    return buttons;
+}
+
+std::uint32_t Emulator::on_input_mask(unsigned port) {
+    if (!runahead_active_) return input_.get(port);  // the very latest
+    return port < InputState::kPorts ? frame_input_[port] : 0;
 }
 
 // ---- core callbacks (game thread, inside run_display_frame) ---------------------
@@ -348,6 +368,7 @@ bool Emulator::load_slot(int slot, std::string* message) {
         return false;
     }
     if (message) *message = warning;
+    snapshot_valid_ = false;  // never rewind to before the load
     pacer_.reset_clock();
     return true;
 }
@@ -365,6 +386,7 @@ void Emulator::flush() {
 void Emulator::reset() {
     std::lock_guard<std::mutex> lock(mutex_);
     core_->reset();
+    snapshot_valid_ = false;  // never rewind to before the restart
 }
 
 void Emulator::set_paused(bool paused) {
@@ -384,6 +406,7 @@ void Emulator::set_runahead(bool enabled) {
     std::lock_guard<std::mutex> lock(mutex_);
     runahead_wanted_ = enabled;
     runahead_active_ = enabled;
+    snapshot_valid_ = false;
     slow_frames_ = 0;
 }
 

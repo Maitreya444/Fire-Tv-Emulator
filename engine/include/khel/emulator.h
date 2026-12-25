@@ -19,6 +19,7 @@
 #include "khel/save_store.h"
 #include "khel/save_worker.h"
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <memory>
@@ -115,9 +116,11 @@ private:
     // CoreHost
     void on_video(const void* data, unsigned width, unsigned height, std::size_t pitch) override;
     void on_audio(const std::int16_t* stereo, std::size_t frames) override;
-    std::uint32_t on_input_mask(unsigned port) override { return input_.get(port); }
+    std::uint32_t on_input_mask(unsigned port) override;
     void on_av_changed() override { av_dirty_ = true; }
 
+    using FrameInput = std::array<std::uint32_t, InputState::kPorts>;
+    FrameInput read_buttons() const noexcept;
     void emulate_frame(bool show);
     void update_timing();
     void update_audio_ratio();
@@ -163,7 +166,10 @@ private:
     bool runahead_wanted_ = false;
     bool runahead_active_ = false;
     int slow_frames_ = 0;
-    std::vector<std::uint8_t> runahead_state_;
+    std::vector<std::uint8_t> runahead_state_;  // the console before its last frame
+    bool snapshot_valid_ = false;
+    bool redid_frame_ = false;
+    FrameInput frame_input_{};  // the buttons the last frame ran with
 
     // Saves
     std::vector<std::uint8_t> sram_copy_;

@@ -21,7 +21,10 @@ android {
         externalNativeBuild {
             cmake {
                 cppFlags += "-std=c++17"
-                arguments += listOf("-DANDROID_STL=c++_shared", "-DKHEL_BUILD_TESTS=OFF")
+                // Optimised even in debug builds: without it, frames miss the TV's deadline.
+                arguments += listOf(
+                    "-DANDROID_STL=c++_shared", "-DKHEL_BUILD_TESTS=OFF", "-DCMAKE_BUILD_TYPE=RelWithDebInfo",
+                )
             }
         }
     }

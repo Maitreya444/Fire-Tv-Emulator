@@ -18,7 +18,7 @@ for core in "${cores[@]}"; do
     [ -n "$mk" ] || { echo "$core: no jni/Android.mk, skipped"; continue; }
     project="$(dirname "$(dirname "$mk")")"
     echo "== Building $core in $project"
-    "$ndk/ndk-build" -C "$project" "APP_ABI=${abis[*]}" -j"$(nproc)"
+    "$ndk/ndk-build" -C "$project" "APP_ABI=${abis[*]}" "APP_CFLAGS=-O3" -j"$(nproc)"
     for abi in "${abis[@]}"; do
         so="$(find "$project/libs/$abi" -name '*.so' | head -n1)"
         mkdir -p "$root/app/src/main/jniLibs/$abi"

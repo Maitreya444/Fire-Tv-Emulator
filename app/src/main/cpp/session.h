@@ -1,6 +1,7 @@
 // session.h — everything that exists while one game is open on the TV.
 #pragma once
 
+#include "frame_timing.h"
 #include "gl_renderer.h"
 #include "oboe_audio.h"
 
@@ -31,7 +32,7 @@ public:
     // GL thread
     void surface_created();
     void surface_changed(int width, int height);
-    void draw_frame(std::int64_t frame_time_ns);
+    bool draw_frame(std::int64_t frame_time_ns);  // true: leave out the next refresh
 
     // Any thread
     void set_screen(const ScreenSettings& s);
@@ -44,6 +45,7 @@ private:
     std::unique_ptr<Emulator> emulator_;
     OboeAudio audio_;  // after emulator_: destroyed first
     GlRenderer renderer_;
+    FrameTiming timing_;
     std::mutex screen_mutex_;
     ScreenSettings screen_;
     std::int64_t next_health_log_ns_ = 0;

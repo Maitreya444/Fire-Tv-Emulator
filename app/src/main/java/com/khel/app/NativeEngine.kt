@@ -30,7 +30,9 @@ object NativeEngine {
 
     external fun surfaceCreated(handle: Long)
     external fun surfaceChanged(handle: Long, width: Int, height: Int)
-    external fun drawFrame(handle: Long, frameTimeNanos: Long)
+    /** [frameTimeNanos]: the vsync this frame belongs to, from Choreographer.
+     * Returns true if the next vsync should be left out, to shorten the line of finished pictures. */
+    external fun drawFrame(handle: Long, frameTimeNanos: Long): Boolean
 
     /** [mask] uses libretro bit order; see [com.khel.app.input.RetroPad]. */
     external fun setButtons(handle: Long, port: Int, mask: Int)

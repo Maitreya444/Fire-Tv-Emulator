@@ -205,7 +205,8 @@ TEST(emulator_save_and_load_slot) {
     CHECK(!emu->load_slot(3, &message));
 }
 
-TEST(emulator_runahead_shows_one_frame_ahead) {
+TEST(emulator_runahead_applies_buttons_one_frame_earlier) {
+    // The fake core counts frames in pixel 0 and frames with RIGHT held in pixel 3.
     TempDir dir;
     std::string error;
     auto c = config_for(dir);
@@ -213,16 +214,44 @@ TEST(emulator_runahead_shows_one_frame_ahead) {
     auto emu = Emulator::open(c, error);
     std::int64_t clock = 0;
     run(*emu, 10, clock);
-    // 10 real frames happened, but the picture is of frame 11.
-    CHECK_EQ(pixel(*emu, 0), std::uint16_t{11});
+    CHECK_EQ(pixel(*emu, 3), std::uint16_t{0});
+
+    emu->input().set(0, 1u << RETRO_DEVICE_ID_JOYPAD_RIGHT);
+    run(*emu, 1, clock);
+    CHECK_EQ(pixel(*emu, 3), std::uint16_t{2});   // frame 10 was redone with RIGHT held
+    CHECK_EQ(pixel(*emu, 0), std::uint16_t{11});  // but no extra frame was played
+    run(*emu, 4, clock);
+    CHECK_EQ(pixel(*emu, 3), std::uint16_t{6});  // no change, no redoing
+
+    emu->input().set(0, 0);
+    run(*emu, 1, clock);
+    CHECK_EQ(pixel(*emu, 3), std::uint16_t{5});  // letting go is a frame earlier too
+    CHECK_EQ(pixel(*emu, 0), std::uint16_t{16});
+    CHECK_EQ(emu->stats().frames_emulated, std::uint64_t{16});
     CHECK(emu->stats().runahead_on);
-    // Saving captures the real console (frame 10), not the look-ahead one.
+}
+
+TEST(emulator_runahead_never_rewinds_past_a_load_or_restart) {
+    TempDir dir;
+    std::string error, message;
+    auto c = config_for(dir);
+    c.runahead = true;
+    auto emu = Emulator::open(c, error);
+    std::int64_t clock = 0;
+    run(*emu, 10, clock);
     CHECK(emu->save_slot(1, &error));
-    emu->set_runahead(false);
-    std::string message;
+    run(*emu, 20, clock);
+
     CHECK(emu->load_slot(1, &message));
+    emu->input().set(0, 1u << RETRO_DEVICE_ID_JOYPAD_RIGHT);
     run(*emu, 1, clock);
     CHECK_EQ(pixel(*emu, 0), std::uint16_t{11});
+    CHECK_EQ(pixel(*emu, 3), std::uint16_t{1});
+
+    emu->reset();
+    emu->input().set(0, 0);
+    run(*emu, 1, clock);
+    CHECK_EQ(pixel(*emu, 0), std::uint16_t{1});
 }
 
 TEST(emulator_writes_in_game_save_and_reloads_it) {

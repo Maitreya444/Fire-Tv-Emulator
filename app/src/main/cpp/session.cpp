@@ -45,7 +45,7 @@ void Session::set_screen(const ScreenSettings& s) {
     screen_ = s;
 }
 
-void Session::draw_frame(std::int64_t frame_time_ns) {
+bool Session::draw_frame(std::int64_t frame_time_ns) {
     emulator_->run_display_frame(frame_time_ns);
     log_audio_health(frame_time_ns);
 
@@ -62,6 +62,7 @@ void Session::draw_frame(std::int64_t frame_time_ns) {
     params.screen_height = renderer_.height();
     const Rect viewport = compute_viewport(params);
     emulator_->with_frame([&](const FrameView& frame) { renderer_.draw(frame, viewport); });
+    return timing_.frame_drawn(frame_time_ns);
 }
 
 }  // namespace khel::android

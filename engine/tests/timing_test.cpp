@@ -16,6 +16,36 @@ TEST(nes_locks_to_60hz_tv) {
     for (int i = 0; i < 100; ++i) CHECK_EQ(p.frames_to_run(i * 16'666'667LL), 1);
 }
 
+TEST(locked_pacer_makes_up_for_a_missed_refresh) {
+    constexpr std::int64_t kRefresh = 16'683'350;  // 59.94 Hz
+    std::int64_t now = 1'000'000'000;
+    FramePacer p;
+    p.configure(60.0988, 59.94);
+    CHECK_EQ(p.frames_to_run(now), 1);
+    CHECK_EQ(p.frames_to_run(now += kRefresh), 1);
+    CHECK_EQ(p.frames_to_run(now += 2 * kRefresh), 2);
+    CHECK_EQ(p.frames_to_run(now += kRefresh), 1);
+}
+
+TEST(locked_pacer_never_catches_up_twice_in_a_row) {
+    constexpr std::int64_t kRefresh = 16'683'350;
+    std::int64_t now = 1'000'000'000;
+    FramePacer p;
+    p.configure(60.0988, 59.94);
+    p.frames_to_run(now);
+    CHECK_EQ(p.frames_to_run(now += 2 * kRefresh), 2);
+    CHECK_EQ(p.frames_to_run(now += 2 * kRefresh), 1);  // two frames took too long
+    CHECK_EQ(p.frames_to_run(now += kRefresh), 1);
+}
+
+TEST(locked_pacer_does_not_catch_up_after_a_pause) {
+    FramePacer p;
+    p.configure(60.0988, 59.94);
+    p.frames_to_run(1'000'000'000);
+    p.reset_clock();
+    CHECK_EQ(p.frames_to_run(9'000'000'000), 1);
+}
+
 TEST(pal_game_on_60hz_tv_runs_5_of_6_frames) {
     FramePacer p;
     p.configure(50.0, 60.0);

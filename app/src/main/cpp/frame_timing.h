@@ -5,7 +5,7 @@
 // picture waits behind it: the game still runs at 60 fps, but each button press
 // shows one refresh later, for good. Android records when each picture reached
 // the screen (EGL_ANDROID_get_frame_timestamps), so we can see this happen.
-// The cure is to leave out one refresh, which lets the line drain.
+// The cure is to leave out one picture, which lets the line drain.
 //
 // GL thread only. Does nothing on devices without the extension.
 #pragma once
@@ -22,7 +22,7 @@ namespace khel::android {
 class FrameTiming {
 public:
     // Call after drawing, before the buffer swap. Returns true if the next
-    // refresh should be left out.
+    // refresh should get no picture.
     bool frame_drawn(std::int64_t vsync_ns);
 
 private:
@@ -51,7 +51,7 @@ private:
     std::int64_t refresh_ns_ = INT64_MAX;
     std::int64_t last_vsync_ns_ = 0;
 
-    // Skipping costs the game one frame, so try less often if it doesn't help.
+    // Each one left out is a tiny stutter, so try less often if it doesn't help.
     int windows_to_wait_ = 0;
     int wait_after_skip_ = 1;
     int good_windows_ = 0;

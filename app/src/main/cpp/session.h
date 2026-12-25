@@ -32,7 +32,8 @@ public:
     // GL thread
     void surface_created();
     void surface_changed(int width, int height);
-    bool draw_frame(std::int64_t frame_time_ns);  // true: leave out the next refresh
+    bool draw_frame(std::int64_t frame_time_ns);  // true: run_unseen() for the next refresh
+    void run_unseen(std::int64_t frame_time_ns);  // the game goes on, but nothing is drawn
 
     // Any thread
     void set_screen(const ScreenSettings& s);

@@ -73,7 +73,7 @@ bool FrameTiming::window_finished() {
         --windows_to_wait_;
         return false;
     }
-    KHEL_LOGI("frame timing: %.1f ms to the screen, leaving out one refresh", delay_ms);
+    KHEL_LOGI("frame timing: %.1f ms to the screen, leaving out one picture", delay_ms);
     windows_to_wait_ = wait_after_skip_;
     wait_after_skip_ = std::min(wait_after_skip_ * 2, kMaxWaitWindows);
     return true;

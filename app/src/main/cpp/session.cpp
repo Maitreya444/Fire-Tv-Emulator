@@ -45,9 +45,13 @@ void Session::set_screen(const ScreenSettings& s) {
     screen_ = s;
 }
 
-bool Session::draw_frame(std::int64_t frame_time_ns) {
+void Session::run_unseen(std::int64_t frame_time_ns) {
     emulator_->run_display_frame(frame_time_ns);
     log_audio_health(frame_time_ns);
+}
+
+bool Session::draw_frame(std::int64_t frame_time_ns) {
+    run_unseen(frame_time_ns);
 
     ViewportParams params;
     {

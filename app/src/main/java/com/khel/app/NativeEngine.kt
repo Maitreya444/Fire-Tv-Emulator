@@ -5,7 +5,7 @@ package com.khel.app
  * app/src/main/cpp/jni_bridge.cpp.
  *
  * A running game is a `Long` handle. Rules:
- *  - surfaceCreated / surfaceChanged / drawFrame: GL thread only.
+ *  - surfaceCreated / surfaceChanged / drawFrame / runUnseen: GL thread only.
  *  - everything else: any thread.
  *  - close(): exactly once, after the GL thread has stopped drawing.
  */
@@ -31,8 +31,11 @@ object NativeEngine {
     external fun surfaceCreated(handle: Long)
     external fun surfaceChanged(handle: Long, width: Int, height: Int)
     /** [frameTimeNanos]: the vsync this frame belongs to, from Choreographer.
-     * Returns true if the next vsync should be left out, to shorten the line of finished pictures. */
+     * Returns true if the next vsync should get no picture, to shorten the line of finished ones:
+     * call [runUnseen] for that one instead. */
     external fun drawFrame(handle: Long, frameTimeNanos: Long): Boolean
+    /** Runs the game for one vsync without drawing. */
+    external fun runUnseen(handle: Long, frameTimeNanos: Long)
 
     /** [mask] uses libretro bit order; see [com.khel.app.input.RetroPad]. */
     external fun setButtons(handle: Long, port: Int, mask: Int)

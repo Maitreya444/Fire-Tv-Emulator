@@ -12,8 +12,16 @@ void FramePacer::configure(double console_fps, double display_fps) noexcept {
     reset_clock();
 }
 
+int FramePacer::locked_frames(std::int64_t now_ns) noexcept {
+    const auto refresh_ns = static_cast<std::int64_t>(1e9 / display_fps_);
+    const bool missed_one = last_ns_ != 0 && now_ns - last_ns_ > refresh_ns * 3 / 2;
+    last_ns_ = now_ns;
+    caught_up_ = missed_one && !caught_up_;
+    return caught_up_ ? 2 : 1;
+}
+
 int FramePacer::frames_to_run(std::int64_t now_ns) noexcept {
-    if (locked_) return 1;
+    if (locked_) return locked_frames(now_ns);
     const auto frame_ns = static_cast<std::int64_t>(1e9 / console_fps_);
     if (last_ns_ == 0) {
         last_ns_ = now_ns;

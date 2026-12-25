@@ -57,7 +57,11 @@ class GameActivity : Activity(), InputManager.InputDeviceListener {
     private val vsync = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
             Choreographer.getInstance().postFrameCallback(this)
-            if (renderer.takeSkip()) return
+            if (renderer.takeSkip()) {
+                // The game and its sound go on; only this picture is left out.
+                glView.queueEvent { NativeEngine.runUnseen(handle, frameTimeNanos) }
+                return
+            }
             renderer.frameTimeNanos = frameTimeNanos
             glView.requestRender()
         }
@@ -371,7 +375,7 @@ class GameActivity : Activity(), InputManager.InputDeviceListener {
 
         private val skip = AtomicBoolean(false)
 
-        /** True once when the engine asked to leave out one refresh. */
+        /** True once when the engine asked to leave out one picture. */
         fun takeSkip(): Boolean = skip.getAndSet(false)
 
         override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {

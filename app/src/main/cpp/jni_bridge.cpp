@@ -128,6 +128,11 @@ JNIEXPORT jboolean JNICALL Java_com_khel_app_NativeEngine_drawFrame(JNIEnv*, job
     return session(handle)->draw_frame(frame_time_ns);
 }
 
+JNIEXPORT void JNICALL Java_com_khel_app_NativeEngine_runUnseen(JNIEnv*, jobject, jlong handle,
+                                                                jlong frame_time_ns) {
+    session(handle)->run_unseen(frame_time_ns);
+}
+
 // ---- any thread ----
 
 JNIEXPORT void JNICALL Java_com_khel_app_NativeEngine_setButtons(JNIEnv*, jobject, jlong handle, jint port,

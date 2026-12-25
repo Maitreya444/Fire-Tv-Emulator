@@ -35,7 +35,7 @@ khel/
 │  │  ├─ save_store.h, save_worker.h, bmp.h
 │  │  ├─ rom.h, zip_reader.h, console.h, game_scanner.h
 │  │  └─ log.h, dynamic_library.h, libretro_ext.h
-│  └─ tests/                      70 tests + fake_core.cpp (a stand-in core)
+│  └─ tests/                      73 tests + fake_core.cpp (a stand-in core)
 ├─ cores/                       libretro cores as git submodules, never edited
 ├─ third_party/libretro/        libretro.h (MIT)
 ├─ tools/desktop-runner/        runs a core on a PC, saves a screenshot
@@ -66,7 +66,7 @@ khel/
 ```
 Choreographer vsync (UI thread, after it delivered new input) → requestRender → onDrawFrame
   → Emulator::run_display_frame(now)
-      FramePacer: 1 frame (locked to TV), or 0–2 (50 Hz game on 60 Hz TV)
+      FramePacer: 1 frame (locked to TV; 2 after a missed refresh), or 0–2 (50 Hz game on 60 Hz TV)
       update_audio_ratio(): nudge ±0.5% to keep the audio cushion at its target
         (the target grows after a gap in the sound, for devices that take big chunks)
       Core::run()  → core asks input_state → InputState read right now (latest possible)
@@ -77,7 +77,8 @@ Choreographer vsync (UI thread, after it delivered new input) → requestRender 
       every 3 s: in-game save changed? → SaveWorker writes .srm
       every 60 s: snapshot → SaveWorker writes .auto.state (+ .bak, + .bmp)
   → compute_viewport(screen mode, aspect, fit) → GlRenderer::draw
-  → FrameTiming: did recent pictures reach the TV late? then leave out one vsync, so the line drains
+  → FrameTiming: did recent pictures reach the TV late? then the next vsync only runs the
+      game (Session::run_unseen) and draws nothing, so the line drains
 eglSwapBuffers (GLSurfaceView)
 ```
 

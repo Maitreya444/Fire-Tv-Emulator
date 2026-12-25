@@ -19,6 +19,7 @@ import android.widget.Toast
 import com.khel.app.NativeEngine
 import com.khel.app.data.Console
 import com.khel.app.data.GameRepository
+import com.khel.app.input.BluetoothWaker
 import com.khel.app.input.ControllerMapper
 import com.khel.app.input.PlayerSlots
 import com.khel.app.input.RetroPad
@@ -45,6 +46,7 @@ class GameActivity : Activity(), InputManager.InputDeviceListener {
     private lateinit var settings: Settings
     private lateinit var mapper: ControllerMapper
     private val players = PlayerSlots()
+    private lateinit var bluetoothWaker: BluetoothWaker
     private lateinit var glView: GLSurfaceView
     private lateinit var console: Console
     private lateinit var crc: String
@@ -67,6 +69,7 @@ class GameActivity : Activity(), InputManager.InputDeviceListener {
         repo = GameRepository(this)
         settings = Settings(this)
         mapper = ControllerMapper(this)
+        bluetoothWaker = BluetoothWaker(this)
 
         val path = intent.getStringExtra(EXTRA_PATH) ?: return finish()
         console = Console.fromKey(intent.getStringExtra(EXTRA_CONSOLE) ?: "") ?: return finish()
@@ -119,11 +122,13 @@ class GameActivity : Activity(), InputManager.InputDeviceListener {
         glView.onResume()
         Choreographer.getInstance().postFrameCallback(vsync)
         NativeEngine.startAudio(handle)
+        bluetoothWaker.start()
         if (menu == null) NativeEngine.setPaused(handle, false)
     }
 
     override fun onPause() {
         if (handle != 0L) {
+            bluetoothWaker.stop()
             Choreographer.getInstance().removeFrameCallback(vsync)
             NativeEngine.setPaused(handle, true)  // also writes an auto save
             NativeEngine.stopAudio(handle)

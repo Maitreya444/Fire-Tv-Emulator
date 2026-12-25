@@ -11,7 +11,7 @@ khel/
 │     │  ├─ MainActivity.kt       test game list (Look 3 library replaces it)
 │     │  ├─ GameListAdapter.kt    its rows, with covers
 │     │  ├─ data/Games.kt         consoles, scanning, where files live
-│     │  ├─ input/                RetroPad bits, ControllerMapper, PlayerSlots
+│     │  ├─ input/                RetroPad bits, ControllerMapper, PlayerSlots, BluetoothWaker
 │     │  ├─ player/GameActivity   game screen, GL thread, pause menu
 │     │  ├─ settings/Settings.kt  screen size (game → console → default), run-ahead
 │     │  └─ tools/                controller / lag test
@@ -96,6 +96,11 @@ Controller → KeyEvent / MotionEvent (GameActivity)
   → read by the core inside retro_run    no queue, no extra frame
 ```
 
+Bluetooth itself can be the slowest part. Fire OS lets a classic-Bluetooth controller send only every
+112 ms, from seven seconds after its link last woke up. `BluetoothWaker` wakes it again each time.
+Then it sends every 5 ms (measured with the Ares: about 90% of the time). Bluetooth LE controllers
+don't need it.
+
 ## Saves
 
 Named by the game's CRC32, in the app's private `files/saves/`:
@@ -108,4 +113,7 @@ Every write goes to `.tmp` and is renamed into place, so a power cut can't corru
 - Mega Drive games using X/Y/Z need Genesis Plus GX's 6-button pad device selected; not wired yet.
 - Core options are each core's defaults (`coreOptions()` in GameActivity is the place to add some).
 - No free homebrew games bundled yet (`app/src/main/assets/games/`).
-- Bluetooth "late input" sleeping and per-controller remap UI are later tuning.
+- Per-controller remap UI is still to do.
+- `BluetoothWaker` does nothing on Android 12 and newer, or when only one of two paired controllers
+  with the same name is connected. When a controller doesn't answer a wake-up request (the Ares: about
+  every two minutes), it can still be slow for about 8 seconds.

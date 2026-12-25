@@ -135,12 +135,13 @@ class GameActivity : Activity(), InputManager.InputDeviceListener {
         }
 
         val port = players.slotFor(device!!) ?: return true  // a third controller is ignored
-        if (ControllerMapper.isMenuKey(event.keyCode)) {
+        val keyCode = ControllerMapper.keyCodeOf(event)
+        if (ControllerMapper.isMenuKey(keyCode)) {
             if (down && event.repeatCount == 0) openMenu()
             return true
         }
         if (event.repeatCount > 0) return true
-        if (mapper.onKey(port, device, event.keyCode, down)) {
+        if (mapper.onKey(port, device, keyCode, down)) {
             val mask = mapper.mask(port)
             // START + SELECT together also opens the menu, for pads without a Home button.
             if (mask and (RetroPad.START or RetroPad.SELECT) == (RetroPad.START or RetroPad.SELECT)) {

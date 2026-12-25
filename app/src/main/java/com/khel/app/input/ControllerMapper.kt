@@ -105,6 +105,21 @@ class ControllerMapper(context: Context) {
             KeyEvent.KEYCODE_DPAD_RIGHT to RetroPad.RIGHT,
         )
 
+        // Linux button codes, the same on every controller (linux/input-event-codes.h).
+        private const val SCAN_BTN_SELECT = 314
+        private const val SCAN_BTN_START = 315
+
+        /**
+         * The key a controller really pressed. Fire TV's key layout for Amazon-style
+         * controllers reports SELECT as BACK and START as MENU; the hardware scan
+         * code still tells them apart from a real Back or Menu button.
+         */
+        fun keyCodeOf(event: KeyEvent): Int = when (event.scanCode) {
+            SCAN_BTN_SELECT -> KeyEvent.KEYCODE_BUTTON_SELECT
+            SCAN_BTN_START -> KeyEvent.KEYCODE_BUTTON_START
+            else -> event.keyCode
+        }
+
         /** Keys that open the pause menu instead of reaching the game. */
         fun isMenuKey(keyCode: Int): Boolean =
             keyCode == KeyEvent.KEYCODE_BUTTON_MODE || keyCode == KeyEvent.KEYCODE_MENU ||

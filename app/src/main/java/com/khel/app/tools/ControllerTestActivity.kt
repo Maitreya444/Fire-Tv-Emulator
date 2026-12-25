@@ -10,6 +10,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.khel.app.input.ControllerMapper
 import com.khel.app.input.PlayerSlots
 import kotlin.math.sqrt
 
@@ -67,7 +68,7 @@ class ControllerTestActivity : Activity() {
         if (!PlayerSlots.isGameController(event.device)) return super.dispatchKeyEvent(event)
         val s = stats.getOrPut(event.deviceId) { Stats(event.device.name) }
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-            s.lastButton = KeyEvent.keyCodeToString(event.keyCode).removePrefix("KEYCODE_")
+            s.lastButton = KeyEvent.keyCodeToString(ControllerMapper.keyCodeOf(event)).removePrefix("KEYCODE_")
             flash.setBackgroundColor(Color.WHITE)
         } else if (event.action == KeyEvent.ACTION_UP) {
             flash.setBackgroundColor(Color.DKGRAY)

@@ -13,6 +13,8 @@ import android.widget.TextView
 import com.khel.app.data.Console
 import com.khel.app.data.Game
 import com.khel.app.data.GameRepository
+import com.khel.app.input.ControllerMapper
+import com.khel.app.input.PlayerSlots
 import com.khel.app.player.GameActivity
 import com.khel.app.settings.ScreenMode
 import com.khel.app.settings.Settings
@@ -57,6 +59,13 @@ class MainActivity : Activity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (PlayerSlots.isGameController(event.device) &&
+            ControllerMapper.keyCodeOf(event) == KeyEvent.KEYCODE_BUTTON_START
+        ) {
+            // START opens the highlighted row, like A.
+            if (event.repeatCount == 0 && list.selectedItemPosition >= 0) onRow(list.selectedItemPosition)
+            return true
+        }
         if (keyCode == KeyEvent.KEYCODE_MENU) {
             openSettings()
             return true

@@ -96,19 +96,24 @@ std::vector<GameEntry> scan_games(const std::vector<std::string>& roots, const s
     for (const auto& root : roots) {
         std::error_code ec;
         if (!fs::is_directory(root, ec)) continue;
+        std::vector<fs::directory_entry> files;
         for (fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, ec), end;
              it != end; it.increment(ec)) {
             if (ec) break;
             if (!it->is_regular_file(ec)) continue;
-            const fs::path& p = it->path();
-            const std::string ext = lower_extension(p.filename().string());
-            if (!is_game_extension(ext)) continue;
+            if (is_game_extension(lower_extension(it->path().filename().string()))) files.push_back(*it);
+        }
+        // Disks list files in any order. Sorting means that of two copies of a
+        // game, the same one is kept on every device.
+        std::sort(files.begin(), files.end());
 
+        for (const auto& file : files) {
+            const fs::path& p = file.path();
             GameEntry g;
             g.path = p.string();
             g.title = clean_title(p.filename().string());
-            g.size = it->file_size(ec);
-            g.modified = static_cast<std::int64_t>(it->last_write_time(ec).time_since_epoch().count());
+            g.size = file.file_size(ec);
+            g.modified = static_cast<std::int64_t>(file.last_write_time(ec).time_since_epoch().count());
 
             auto hit = cache.find(g.path);
             if (hit != cache.end() && hit->second.size == g.size && hit->second.modified == g.modified) {

@@ -21,6 +21,18 @@ constexpr double kMaxRateAdjust = 0.005;
 // took more than 85% of the frame budget.
 constexpr int kSlowFramesBeforeDisable = 30;
 
+// The audio cushion, in stereo frames (48 frames = 1 ms at 48 kHz). It starts at
+// two device bursts. Some devices take several bursts at once, so each gap in the
+// sound adds one step, at most once per second, until the gaps stop.
+constexpr std::size_t kMinCushion = 768;
+constexpr std::size_t kMaxCushion = 3000;
+constexpr std::size_t kCushionStep = 256;
+constexpr int kCushionCooldownFrames = 60;
+
+std::size_t initial_cushion(unsigned burst_frames) {
+    return std::clamp<std::size_t>(2u * burst_frames, kMinCushion, kMaxCushion);
+}
+
 std::size_t bytes_per_pixel(PixelFormat f) { return f == PixelFormat::XRGB8888 ? 4 : 2; }
 
 std::uint16_t rgb1555_to_565(std::uint16_t p) {
@@ -63,7 +75,7 @@ std::unique_ptr<Emulator> Emulator::open(const EmulatorConfig& config, std::stri
     emu->load_sram();
     emu->runahead_wanted_ = config.runahead;
     emu->runahead_active_ = config.runahead;
-    emu->target_fill_frames_ = std::clamp<std::size_t>(2u * config.audio_burst_frames, 768, 3000);
+    emu->target_fill_frames_ = initial_cushion(config.audio_burst_frames);
     emu->update_timing();
     return emu;
 }
@@ -98,11 +110,24 @@ void Emulator::update_timing() {
 void Emulator::update_audio_ratio() {
     // Dynamic rate control: keep the buffer near target_fill_frames_. Fuller
     // than target -> produce slightly fewer samples, and the other way round.
-    const double fill = static_cast<double>(audio_ring_.size() / 2);
+    const std::size_t fill_frames = audio_ring_.size() / 2;
+    if (fill_frames >= target_fill_frames_) audio_primed_.store(true, std::memory_order_release);
+    const double fill = static_cast<double>(fill_frames);
     const double target = static_cast<double>(target_fill_frames_);
     const double deviation = std::clamp((fill - target) / target, -1.0, 1.0);
     ratio_ = base_ratio_ * (1.0 - kMaxRateAdjust * deviation);
     resampler_.set_ratio(ratio_);
+}
+
+void Emulator::grow_audio_cushion_after_gap() {
+    if (cushion_cooldown_ > 0) --cushion_cooldown_;
+    const std::uint64_t underruns = underruns_.load(std::memory_order_relaxed);
+    if (underruns == handled_underruns_ || cushion_cooldown_ > 0) return;
+    handled_underruns_ = underruns;
+    if (target_fill_frames_ == kMaxCushion) return;
+    target_fill_frames_ = std::min(target_fill_frames_ + kCushionStep, kMaxCushion);
+    cushion_cooldown_ = kCushionCooldownFrames;
+    KHEL_LOGI("audio: gap in the sound, cushion raised to %zu frames", target_fill_frames_);
 }
 
 // ---- the frame loop ------------------------------------------------------------
@@ -117,6 +142,7 @@ void Emulator::run_display_frame(std::int64_t now_ns) {
     const int frames = pacer_.frames_to_run(now_ns);
     const auto start = std::chrono::steady_clock::now();
 
+    grow_audio_cushion_after_gap();
     update_audio_ratio();
     for (int i = 0; i < frames; ++i) emulate_frame(i == frames - 1);
 
@@ -207,16 +233,21 @@ void Emulator::on_audio(const std::int16_t* stereo, std::size_t frames) {
     const std::size_t out = resampler_.process(stereo, frames, resample_buffer_.data(), capacity);
     const std::size_t pushed = audio_ring_.push(resample_buffer_.data(), out * 2);
     if (pushed < out * 2) ++overruns_;
-    if (out > 0) audio_primed_.store(true, std::memory_order_release);
 }
 
 // ---- audio thread -------------------------------------------------------------
 
 void Emulator::read_audio(std::int16_t* out, std::size_t frames) noexcept {
+    if (!audio_primed_.load(std::memory_order_acquire)) {
+        std::fill(out, out + frames * 2, std::int16_t{0});
+        return;
+    }
     const std::size_t got = audio_ring_.pop(out, frames * 2);
     if (got < frames * 2) {
         std::fill(out + got, out + frames * 2, std::int16_t{0});
-        if (audio_primed_.load(std::memory_order_acquire)) underruns_.fetch_add(1, std::memory_order_relaxed);
+        // Refill the cushion before playing on: one short gap instead of many.
+        audio_primed_.store(false, std::memory_order_release);
+        underruns_.fetch_add(1, std::memory_order_relaxed);
     }
 }
 
@@ -341,6 +372,7 @@ void Emulator::set_paused(bool paused) {
     if (paused == paused_) return;
     paused_ = paused;
     if (paused) {
+        audio_primed_.store(false, std::memory_order_release);  // silence on purpose, not a gap
         check_sram(false);
         if (played_since_auto_save_) queue_auto_save();
     } else {
@@ -365,7 +397,8 @@ void Emulator::set_audio_output(double rate, unsigned burst_frames) {
     std::lock_guard<std::mutex> lock(mutex_);
     config_.audio_rate = rate;
     config_.audio_burst_frames = burst_frames;
-    target_fill_frames_ = std::clamp<std::size_t>(2u * burst_frames, 768, 3000);
+    // Keep a cushion that already grew: this also runs when the app comes back.
+    target_fill_frames_ = std::max(target_fill_frames_, initial_cushion(burst_frames));
     update_timing();
 }
 

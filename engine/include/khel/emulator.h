@@ -121,6 +121,7 @@ private:
     void emulate_frame(bool show);
     void update_timing();
     void update_audio_ratio();
+    void grow_audio_cushion_after_gap();
     void check_sram(bool force);
     void queue_auto_save();
     void load_sram();
@@ -149,8 +150,12 @@ private:
     std::vector<std::int16_t> resample_buffer_;
     double base_ratio_ = 1.0;
     double ratio_ = 1.0;
-    std::size_t target_fill_frames_ = 1024;
+    std::size_t target_fill_frames_ = 1024;  // the cushion; grows if the device needs more
+    // False until the cushion is full: at the start, after a pause and after a
+    // gap. Meanwhile the audio thread plays silence and leaves the ring alone.
     std::atomic<bool> audio_primed_{false};
+    std::uint64_t handled_underruns_ = 0;
+    int cushion_cooldown_ = 0;  // TV frames until the cushion may grow again
     std::atomic<std::uint64_t> underruns_{0};
     std::uint64_t overruns_ = 0;
 

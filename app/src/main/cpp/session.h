@@ -7,7 +7,7 @@
 #include "khel/emulator.h"
 #include "khel/viewport.h"
 
-#include <atomic>
+#include <cstdint>
 #include <memory>
 #include <mutex>
 
@@ -37,11 +37,18 @@ public:
     void set_screen(const ScreenSettings& s);
 
 private:
+    // GL thread. Every few seconds: a log line if the sound had gaps, so
+    // `adb logcat -s khel` shows audio trouble while someone plays.
+    void log_audio_health(std::int64_t now_ns);
+
     std::unique_ptr<Emulator> emulator_;
     OboeAudio audio_;  // after emulator_: destroyed first
     GlRenderer renderer_;
     std::mutex screen_mutex_;
     ScreenSettings screen_;
+    std::int64_t next_health_log_ns_ = 0;
+    std::uint64_t logged_underruns_ = 0;
+    std::uint64_t logged_overruns_ = 0;
 };
 
 }  // namespace khel::android

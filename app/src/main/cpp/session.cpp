@@ -1,10 +1,36 @@
 #include "session.h"
 
+#include "khel/log.h"
+
 namespace khel::android {
+namespace {
+
+constexpr std::int64_t kHealthLogIntervalNs = 5'000'000'000;
+
+}  // namespace
 
 Session::Session(std::unique_ptr<Emulator> emulator) : emulator_(std::move(emulator)), audio_(*emulator_) {}
 
-Session::~Session() { audio_.stop(); }
+Session::~Session() {
+    audio_.stop();
+    const EmulatorStats s = emulator_->stats();
+    KHEL_LOGI("closing: %llu frames, audio underruns %llu, overruns %llu",
+              static_cast<unsigned long long>(s.frames_emulated), static_cast<unsigned long long>(s.audio_underruns),
+              static_cast<unsigned long long>(s.audio_overruns));
+}
+
+void Session::log_audio_health(std::int64_t now_ns) {
+    if (now_ns < next_health_log_ns_) return;
+    next_health_log_ns_ = now_ns + kHealthLogIntervalNs;
+    const EmulatorStats s = emulator_->stats();
+    if (s.audio_underruns == logged_underruns_ && s.audio_overruns == logged_overruns_) return;
+    KHEL_LOGW("audio: +%llu underruns, +%llu overruns (buffer %.0f%% full, last frame %.1f ms)",
+              static_cast<unsigned long long>(s.audio_underruns - logged_underruns_),
+              static_cast<unsigned long long>(s.audio_overruns - logged_overruns_),
+              static_cast<double>(s.audio_fill) * 100.0, static_cast<double>(s.last_frame_ms));
+    logged_underruns_ = s.audio_underruns;
+    logged_overruns_ = s.audio_overruns;
+}
 
 void Session::surface_created() {
     renderer_.init();
@@ -21,6 +47,7 @@ void Session::set_screen(const ScreenSettings& s) {
 
 void Session::draw_frame(std::int64_t frame_time_ns) {
     emulator_->run_display_frame(frame_time_ns);
+    log_audio_health(frame_time_ns);
 
     ViewportParams params;
     {

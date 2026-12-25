@@ -119,6 +119,70 @@ TEST(emulator_audio_underrun_gives_silence) {
     CHECK_EQ(emu->stats().audio_underruns, std::uint64_t{0});  // not counted before the game starts
 }
 
+TEST(emulator_audio_waits_for_a_cushion) {
+    TempDir dir;
+    std::string error;
+    auto emu = Emulator::open(config_for(dir), error);  // burst 192: the cushion is 768 frames
+    std::int64_t clock = 0;
+    std::vector<std::int16_t> out(2 * 192);
+    int played = 0;
+    for (int i = 0; i < 120; ++i) {
+        run(*emu, 1, clock);
+        for (int r = 0; r < (i % 6 == 0 ? 5 : 4); ++r) {  // 4.17 bursts per TV frame = 48 kHz
+            emu->read_audio(out.data(), 192);
+            for (auto v : out) played += v != 0;
+        }
+    }
+    CHECK(played > 0);
+    CHECK_EQ(emu->stats().audio_underruns, std::uint64_t{0});
+}
+
+TEST(emulator_pause_is_not_an_audio_underrun) {
+    TempDir dir;
+    std::string error;
+    auto emu = Emulator::open(config_for(dir), error);
+    std::int64_t clock = 0;
+    run(*emu, 5, clock);
+    std::vector<std::int16_t> out(2 * 192, 99);
+    emu->set_paused(true);
+    for (int i = 0; i < 500; ++i) emu->read_audio(out.data(), 192);
+    for (auto v : out) CHECK_EQ(v, std::int16_t{0});
+    CHECK_EQ(emu->stats().audio_underruns, std::uint64_t{0});
+}
+
+TEST(emulator_audio_cushion_grows_for_bursty_devices) {
+    // Like the Fire TV Stick: it says "192 frames" but takes 1920 at once.
+    TempDir dir;
+    std::string error;
+    auto emu = Emulator::open(config_for(dir), error);
+    std::int64_t clock = 0;
+    std::vector<std::int16_t> out(2 * 192);
+    int owed = 0;
+    auto play_seconds = [&](int seconds) {
+        for (int i = 0; i < seconds * 60; ++i) {
+            run(*emu, 1, clock);
+            owed += 800;
+            if (owed < 1920) continue;
+            owed -= 1920;
+            for (int r = 0; r < 10; ++r) emu->read_audio(out.data(), 192);
+        }
+    };
+    play_seconds(15);
+    const auto while_learning = emu->stats().audio_underruns;
+    CHECK(while_learning > 0);
+    CHECK(while_learning <= 10);
+    play_seconds(60);
+    CHECK_EQ(emu->stats().audio_underruns, while_learning);  // no gaps any more
+    CHECK_EQ(emu->stats().audio_overruns, std::uint64_t{0});
+
+    // Leaving the app and coming back keeps what was learned.
+    emu->set_paused(true);
+    emu->set_audio_output(48000.0, 192);
+    emu->set_paused(false);
+    play_seconds(20);
+    CHECK_EQ(emu->stats().audio_underruns, while_learning);
+}
+
 TEST(emulator_save_and_load_slot) {
     TempDir dir;
     std::string error;

@@ -33,7 +33,7 @@ khel/
 │  │  ├─ save_store.h, save_worker.h, bmp.h
 │  │  ├─ rom.h, zip_reader.h, console.h, game_scanner.h
 │  │  └─ log.h, dynamic_library.h, libretro_ext.h
-│  └─ tests/                      65 tests + fake_core.cpp (a stand-in core)
+│  └─ tests/                      68 tests + fake_core.cpp (a stand-in core)
 ├─ cores/                       libretro cores as git submodules, never edited
 ├─ third_party/libretro/        libretro.h (MIT)
 ├─ tools/desktop-runner/        runs a core on a PC, saves a screenshot
@@ -65,7 +65,8 @@ khel/
 GLSurfaceView vsync → onDrawFrame
   → Emulator::run_display_frame(now)
       FramePacer: 1 frame (locked to TV), or 0–2 (50 Hz game on 60 Hz TV)
-      update_audio_ratio(): nudge ±0.5% to keep the audio buffer half full
+      update_audio_ratio(): nudge ±0.5% to keep the audio cushion at its target
+        (the target grows after a gap in the sound, for devices that take big chunks)
       Core::run()  → core asks input_state → InputState read right now (latest possible)
                    → on_video: copy frame (RGB1555 → RGB565)
                    → on_audio: resample → RingBuffer

@@ -14,10 +14,10 @@ the Look 3 game library is the next milestone.
 
 | Part | State |
 |---|---|
-| Engine (C++): core loading, game loop, 2-player input, audio, run-ahead, saves, scanner, zip | Done. 65 tests pass, also under ThreadSanitizer and AddressSanitizer |
+| Engine (C++): core loading, game loop, 2-player input, audio, run-ahead, saves, scanner, zip | Done. 68 tests pass, also under ThreadSanitizer and AddressSanitizer |
 | OpenGL ES renderer, 4 screen sizes, crisp/smooth | Done. Shaders tested on a software GPU |
-| Oboe audio, JNI bridge | Written and compile-checked; first real test is on your stick |
-| Kotlin: game screen, pause menu, controllers, settings, controller test | Written; first build is in Android Studio |
+| Oboe audio, JNI bridge | Working on a Fire TV Stick (3rd gen, Fire OS 7) |
+| Kotlin: game screen, pause menu, controllers, settings, controller test | Working on the stick; NES tested |
 | Emulator cores | Built on your PC with `scripts/build-cores` (below) |
 | Look 3 library screen, Wi-Fi upload page | Next milestones |
 

@@ -40,6 +40,18 @@ android {
         jvmTarget = "17"
     }
 
+    buildFeatures {
+        prefab = true  // lets CMake find Oboe from the Gradle package
+    }
+
+    packaging {
+        jniLibs {
+            // Keep .so files as real files on the device, so the engine can
+            // dlopen() the emulator cores by path.
+            useLegacyPackaging = true
+        }
+    }
+
     externalNativeBuild {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")
@@ -51,4 +63,5 @@ android {
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("com.google.oboe:oboe:1.9.3")
 }

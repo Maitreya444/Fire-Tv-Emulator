@@ -1,4 +1,6 @@
 # Build output
+# Cores built by scripts/build-cores
+app/src/main/jniLibs/
 build/
 .cxx/
 .externalNativeBuild/
@@ -23,6 +25,7 @@ captures/
 *.bin
 *.zip
 !app/src/main/assets/games/**
+!engine/tests/fixtures/**
 
 # Saves
 *.srm

@@ -1,59 +1,156 @@
 package com.khel.app
 
+import android.Manifest
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
-import android.view.MotionEvent
+import android.widget.ArrayAdapter
+import android.widget.ListView
 import android.widget.TextView
-import androidx.appcompat.app.AppCompatActivity
-import com.khel.app.input.PlayerSlots
+import com.khel.app.data.Console
+import com.khel.app.data.Game
+import com.khel.app.data.GameRepository
+import com.khel.app.player.GameActivity
+import com.khel.app.settings.ScreenMode
+import com.khel.app.settings.Settings
+import com.khel.app.tools.ControllerTestActivity
 
 /**
- * Milestone 0 test screen: shows that C++ is linked and that up to two
- * controllers are detected and given player slots. The game library and the
- * game screen replace this in later milestones.
+ * A plain game list for testing the backend. The Look 3 arcade-grid library
+ * replaces this screen in the next milestone; everything it calls stays.
  */
-class MainActivity : AppCompatActivity() {
+class MainActivity : Activity() {
 
-    private val players = PlayerSlots()
-    private lateinit var playersView: TextView
-    private lateinit var lastInputView: TextView
-    private val lastButton = arrayOfNulls<String>(PlayerSlots.ACTIVE_PLAYERS)
+    private lateinit var repo: GameRepository
+    private lateinit var settings: Settings
+    private lateinit var list: ListView
+    private lateinit var status: TextView
+    private var games: List<Game> = emptyList()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
-        findViewById<TextView>(R.id.engineVersion).text =
-            "Engine ${NativeEngine.engineVersion()}"
-        playersView = findViewById(R.id.players)
-        lastInputView = findViewById(R.id.lastInput)
+        repo = GameRepository(this)
+        settings = Settings(this)
+        list = findViewById(R.id.games)
+        status = findViewById(R.id.status)
+        findViewById<TextView>(R.id.engineVersion).text = "Engine ${NativeEngine.engineVersion()}"
+        list.setOnItemClickListener { _, _, position, _ -> onRow(position) }
+
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+            checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(
+                arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE), 1,
+            )
+        } else {
+            rescan()
+        }
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val device = event.device
-        if (!PlayerSlots.isGameController(device)) {
-            return super.dispatchKeyEvent(event)  // the remote keeps working as normal
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, results)
+        rescan()
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_MENU) {
+            openSettings()
+            return true
         }
-        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-            val slot = players.slotFor(device!!)
-            if (slot != null) {
-                lastButton[slot] = KeyEvent.keyCodeToString(event.keyCode).removePrefix("KEYCODE_")
-                render(device.name)
+        return super.onKeyDown(keyCode, event)
+    }
+
+    private fun rescan() {
+        status.text = "Looking for games…"
+        Thread {
+            val found = repo.scan()  // reads files: keep it off the UI thread
+            runOnUiThread { show(found) }
+        }.start()
+    }
+
+    private fun show(found: List<Game>) {
+        games = found
+        val rows = listOf("Settings", "Controller test", "Rescan") +
+            found.map { "${it.title}   ·   ${it.console.label}" }
+        list.adapter = ArrayAdapter(this, R.layout.row_game, rows)
+        list.requestFocus()
+        status.text = if (found.isEmpty()) {
+            "No games yet. Put them in ${repo.sharedGamesDir}\nor ${repo.appGamesDir}"
+        } else {
+            "${found.size} games"
+        }
+    }
+
+    private fun onRow(position: Int) {
+        when (position) {
+            0 -> openSettings()
+            1 -> startActivity(android.content.Intent(this, ControllerTestActivity::class.java))
+            2 -> rescan()
+            else -> play(games[position - 3])
+        }
+    }
+
+    private fun play(game: Game) {
+        if (!repo.hasAutoSave(game)) {
+            launch(game, resume = false)
+            return
+        }
+        dialog().setTitle(game.title)
+            .setItems(arrayOf("Continue", "Start over")) { _, which -> launch(game, resume = which == 0) }
+            .show()
+    }
+
+    private fun launch(game: Game, resume: Boolean) {
+        startActivity(GameActivity.intent(this, game.path, game.console, game.crc, game.title, resume))
+    }
+
+    private fun openSettings() {
+        val items = arrayOf(
+            "Screen size, all games: ${settings.defaultScreenMode().label}",
+            "Screen size per console…",
+            "Sharpness: ${if (settings.crisp) "Crisp" else "Smooth"}",
+            "Fit to TV: ${settings.fitPercent.toInt()}%",
+            "Run-ahead: ${if (settings.runahead) "On" else "Off"}",
+        )
+        dialog().setTitle("Settings").setItems(items) { _, which ->
+            when (which) {
+                0 -> pickMode("All games", settings.defaultScreenMode(), allowDefault = false) {
+                    settings.setDefaultScreenMode(it)
+                }
+                1 -> pickConsole()
+                2 -> settings.crisp = !settings.crisp
+                3 -> settings.fitPercent = if (settings.fitPercent <= 90f) 100f else settings.fitPercent - 2f
+                4 -> settings.runahead = !settings.runahead
             }
-        }
-        return true
+            if (which >= 2) openSettings()  // show the new value
+        }.show()
     }
 
-    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
-        // Sticks and some D-pads arrive here as axes (AXIS_HAT_X / AXIS_HAT_Y).
-        if (PlayerSlots.isGameController(event.device)) return true
-        return super.dispatchGenericMotionEvent(event)
+    private fun pickConsole() {
+        val consoles = Console.entries
+        val labels = consoles.map { c ->
+            "${c.label}: ${settings.consoleScreenMode(c)?.label ?: "Use default"}"
+        }.toTypedArray()
+        dialog().setTitle("Screen size per console").setItems(labels) { _, which ->
+            val c = consoles[which]
+            pickMode(c.label, settings.consoleScreenMode(c), allowDefault = true) { settings.setConsoleScreenMode(c, it) }
+        }.show()
     }
 
-    private fun render(deviceName: String) {
-        playersView.text = (0 until PlayerSlots.ACTIVE_PLAYERS).joinToString("\n") { i ->
-            val b = lastButton[i]
-            "Player ${i + 1}: " + (b ?: "press A to join")
-        }
-        lastInputView.text = "Last: $deviceName"
+    private fun pickMode(title: String, current: ScreenMode?, allowDefault: Boolean, done: (ScreenMode?) -> Unit) {
+        val modes = ScreenMode.entries
+        val labels = (if (allowDefault) listOf("Use default") else emptyList()) + modes.map { it.label }
+        val offset = if (allowDefault) 1 else 0
+        val checked = if (current == null) 0 else modes.indexOf(current) + offset
+        dialog().setTitle(title).setSingleChoiceItems(labels.toTypedArray(), checked) { d, which ->
+            done(if (allowDefault && which == 0) null else modes[which - offset])
+            d.dismiss()
+        }.show()
     }
+
+    private fun dialog() = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
 }

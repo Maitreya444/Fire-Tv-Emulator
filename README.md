@@ -4,76 +4,93 @@ A simple, low-latency retro game app for Fire TV Stick: NES, SNES, Game Boy and
 Mega Drive, 2-player local multiplayer, games loaded from the stick's storage.
 "Khel" is a working name.
 
-The full design lives in the Claude project as `retro-app-spec.md`;
-[docs/architecture.md](docs/architecture.md) explains how the code is laid out.
+The design lives in the Claude project as `retro-app-spec.md`;
+[docs/architecture.md](docs/architecture.md) explains the code.
 
 ## Status
 
-Milestone 0 — skeleton:
+**Backend: done and tested on a PC.** The app around it is a plain test list;
+the Look 3 game library is the next milestone.
 
-- `engine/` builds and has tests. **The ring buffer is an exercise for you** (below).
-- `app/` is a Fire TV app that shows the engine version and detects two
-  controllers as Player 1 and Player 2. No emulation yet.
+| Part | State |
+|---|---|
+| Engine (C++): core loading, game loop, 2-player input, audio, run-ahead, saves, scanner, zip | Done. 65 tests pass, also under ThreadSanitizer and AddressSanitizer |
+| OpenGL ES renderer, 4 screen sizes, crisp/smooth | Done. Shaders tested on a software GPU |
+| Oboe audio, JNI bridge | Written and compile-checked; first real test is on your stick |
+| Kotlin: game screen, pause menu, controllers, settings, controller test | Written; first build is in Android Studio |
+| Emulator cores | Built on your PC with `scripts/build-cores` (below) |
+| Look 3 library screen, Wi-Fi upload page | Next milestones |
 
-## Layout
+## Getting it running
 
-```
-app/        Android app (Kotlin) + Android-only C++ (JNI, later OpenGL ES, Oboe)
-engine/     pure C++17: no Android code, builds and tests on your PC
-cores/      emulator cores (libretro), added as git submodules from milestone 1
-third_party/ libretro.h, Oboe (added when needed)
-docs/       architecture notes, lag measurements
-```
+### 1. Get the emulator cores
 
-## Exercise: the ring buffer
-
-Open `engine/include/khel/ring_buffer.h` and replace the `TODO`s. The comment
-at the top explains the contract and has hints. The tests in
-`engine/tests/ring_buffer_test.cpp` tell you when you're done: today 8 of 9 fail.
-
-### Building the engine tests on Windows
-
-**Option A — WSL (recommended, it has ThreadSanitizer):**
-
-```bash
-sudo apt install build-essential cmake
-cd "/mnt/f/Maitreya Works/Fire Tv Emulator"
-cmake -S engine -B build/engine -DCMAKE_BUILD_TYPE=Debug
-cmake --build build/engine -j
-./build/engine/engine_tests
+```powershell
+git init                       # once, if this folder isn't a git repository yet
+git submodule add https://github.com/libretro/libretro-fceumm cores/fceumm
+git submodule add https://github.com/libretro/gambatte-libretro cores/gambatte
+git submodule add https://github.com/libretro/Genesis-Plus-GX cores/genesis-plus-gx
+git submodule add https://github.com/libretro/snes9x2010 cores/snes9x2010
 ```
 
-Then check for data races and memory bugs:
+### 2. Build them for the Fire TV
 
-```bash
-cmake -S engine -B build/tsan -DKHEL_SANITIZE=thread && cmake --build build/tsan -j && ./build/tsan/engine_tests
-cmake -S engine -B build/asan -DKHEL_SANITIZE=address && cmake --build build/asan -j && ./build/asan/engine_tests
+Install Android Studio, then SDK Manager → SDK Tools → **NDK (Side by side)** and **CMake**.
+In PowerShell, from this folder:
+
+```powershell
+.\scripts\build-cores.ps1
 ```
 
-**Option B — Visual Studio 2022:** File → Open → Folder… → pick `engine/`.
-Visual Studio reads the CMakeLists.txt; choose `engine_tests.exe` as the
-startup item and run it. (MSVC has no ThreadSanitizer, so also run Option A
-when you can.)
+This puts `lib<core>_libretro.so` files in `app/src/main/jniLibs/`.
+Start with just NES if you like: `.\scripts\build-cores.ps1 -Cores fceumm`.
 
-When all 9 pass under ThreadSanitizer, send me the file for a review.
+### 3. Install on the stick
 
-## Running the app on your Fire TV Stick
-
-1. Install Android Studio, then open this folder. Let it download the Android
-   SDK, NDK and CMake when it asks (SDK Manager → SDK Tools).
-2. On the stick: Settings → My Fire TV → About → click the stick's name 7 times,
+1. On the stick: Settings → My Fire TV → About → click the stick's name 7 times,
    then Developer options → turn on **ADB debugging** and **Apps from unknown sources**.
-3. Find the stick's IP: Settings → My Fire TV → About → Network.
-4. On your PC: `adb connect <stick-ip>:5555` and accept the prompt on the TV.
-5. In Android Studio, pick the stick as the device and press Run.
+2. Find the stick's IP: Settings → My Fire TV → About → Network.
+3. On your PC: `adb connect <stick-ip>:5555` and accept the prompt on the TV.
+4. Open this folder in Android Studio, pick the stick as the device, press Run.
 
-Pair two controllers, press a button on each, and they should appear as
-Player 1 and Player 2. The Fire TV remote is ignored as a player on purpose.
+### 4. Add games
+
+```powershell
+adb shell mkdir -p /sdcard/Khel/Games
+adb push "C:\path\to\your\games\." /sdcard/Khel/Games/
+```
+
+Then choose **Rescan** in the app. Supported: `.nes .sfc .smc .gb .gbc .md .gen .bin .zip`.
+On Android 11+ sticks use `/sdcard/Android/data/com.khel.app/files/Games/` instead.
+
+### Playing
+
+- First controller to press a button is Player 1, the next is Player 2.
+- **Pause menu:** Home/Mode button, Back, or START + SELECT together.
+  Save (4 slots), load, screen size, run-ahead, swap players, restart, quit.
+- Leaving the game, pressing Home or a controller disconnecting all auto-save.
+- **Controller test** (in the list) shows report rate and jitter, and flashes a
+  square for slow-motion lag measurements.
+- Logs: `adb logcat -s khel`
+
+## Engine tests on your PC
+
+WSL (Ubuntu) has ThreadSanitizer, so it's the best place:
+
+```bash
+sudo apt install build-essential cmake zlib1g-dev
+cd "/mnt/f/Maitreya Works/Fire Tv Emulator"
+cmake -S engine -B build/engine && cmake --build build/engine -j && ./build/engine/engine_tests
+cmake -S engine -B build/tsan -DKHEL_SANITIZE=thread && cmake --build build/tsan -j && ./build/tsan/engine_tests
+```
+
+`build/engine/desktop_runner <core.so> <game> [frames] [out.ppm]` runs a real
+core (built for Linux with `make` in its folder) and saves a screenshot.
 
 ## Rules we follow
 
-- No raw `new`/`delete`; ownership through RAII and `std::unique_ptr`.
-- Warnings on (`-Wall -Wextra`), tests under AddressSanitizer and ThreadSanitizer.
+- No raw `new`/`delete` outside the JNI handle; ownership through RAII and `std::unique_ptr`.
+- Warnings on (`-Wall -Wextra -Wconversion`), tests under AddressSanitizer and ThreadSanitizer.
 - `engine/` never includes Android headers.
 - Only `NativeEngine.kt` and `jni_bridge.cpp` cross between Kotlin and C++.
 - The audio callback never allocates, locks or touches files.

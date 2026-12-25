@@ -4,7 +4,8 @@ Each core is a libretro core added as a git submodule, pinned to one commit,
 and built into its own `.so` for `armeabi-v7a` and `arm64-v8a`. We never edit
 core source; changes go in the engine.
 
-Added in build order (run from the repository root once it's a git repo):
+Added in build order (run from the repository root once it is a git repo), then
+built with `scripts/build-cores.ps1`:
 
 ```bash
 git submodule add https://github.com/libretro/libretro-fceumm cores/fceumm             # milestone 1: NES

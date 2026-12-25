@@ -1,5 +1,5 @@
-# Builds libkhel.so for Android: the engine plus the JNI bridge and,
-# later, the OpenGL ES and Oboe code that only makes sense on Android.
+# Builds libkhel.so for Android: the engine plus the JNI bridge, the OpenGL ES
+# renderer and Oboe audio, which only make sense on Android.
 cmake_minimum_required(VERSION 3.22.1)
 project(khel_android LANGUAGES CXX)
 
@@ -7,12 +7,21 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # engine/ lives at the repository root, four levels up from here.
+set(KHEL_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(KHEL_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../../../engine
                  ${CMAKE_CURRENT_BINARY_DIR}/engine)
 
+# Oboe comes from the com.google.oboe:oboe Gradle package (prefab).
+find_package(oboe REQUIRED CONFIG)
+
 add_library(khel SHARED
+    android_log.cpp
+    gl_renderer.cpp
     jni_bridge.cpp
+    oboe_audio.cpp
+    session.cpp
 )
 
 target_compile_options(khel PRIVATE -Wall -Wextra)
-target_link_libraries(khel PRIVATE khel_engine log)
+target_link_libraries(khel PRIVATE khel_engine oboe::oboe GLESv2 log android)

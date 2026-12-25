@@ -20,7 +20,7 @@ struct GameEntry {
     std::string crc;         // hex CRC32 of the game data (inside the zip, if zipped)
     std::uint64_t size = 0;
     std::int64_t modified = 0;
-    std::string cover_path;  // same-name .png/.jpg next to the game, if any
+    std::string cover_path;  // same-name .png/.jpg next to the game or in images/, if any
 };
 
 // Scans `roots` and their subfolders. Duplicates (same CRC) appear once.

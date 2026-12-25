@@ -58,11 +58,14 @@ void write_cache(const std::string& path, const std::vector<GameEntry>& games) {
 }
 
 std::string find_cover(const fs::path& game) {
-    for (const char* ext : {".png", ".jpg", ".jpeg", ".webp"}) {
-        fs::path cover = game;
-        cover.replace_extension(ext);
-        std::error_code ec;
-        if (fs::exists(cover, ec)) return cover.string();
+    // Next to the game, or in images/ as EmulationStation-style collections do.
+    for (const fs::path& folder : {game.parent_path(), game.parent_path() / "images"}) {
+        for (const char* ext : {".png", ".jpg", ".jpeg", ".webp"}) {
+            fs::path cover = folder / game.filename();
+            cover.replace_extension(ext);
+            std::error_code ec;
+            if (fs::exists(cover, ec)) return cover.string();
+        }
     }
     return {};
 }

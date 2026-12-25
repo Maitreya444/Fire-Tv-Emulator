@@ -42,6 +42,15 @@ TEST(scanner_finds_identifies_and_dedupes) {
     CHECK(again[1].crc == games[1].crc);
 }
 
+TEST(scanner_finds_covers_in_images_folder) {
+    TempDir dir;
+    khel::test::write_bytes(dir / "Games/Moon Courier (USA) (Rev 1.1).nes", khel::test::fake_nes_rom());
+    khel::test::write_bytes(dir / "Games/images/Moon Courier (USA) (Rev 1.1).png", {1, 2, 3});
+    const auto games = scan_games({dir / "Games"}, "");
+    CHECK_EQ(games.size(), std::size_t{1});
+    CHECK(games[0].cover_path == dir / "Games/images/Moon Courier (USA) (Rev 1.1).png");
+}
+
 TEST(scanner_reads_inside_zips) {
     TempDir dir;
     fs::create_directories(dir.path() / "Games");

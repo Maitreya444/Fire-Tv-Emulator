@@ -1,9 +1,54 @@
 <?xml version="1.0" encoding="utf-8"?>
-<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="64dp"
+    android:layout_height="96dp"
     android:gravity="center_vertical"
+    android:orientation="horizontal"
     android:paddingStart="24dp"
-    android:paddingEnd="24dp"
-    android:textColor="@color/khel_text"
-    android:textSize="24sp" />
+    android:paddingEnd="24dp">
+
+    <FrameLayout
+        android:layout_width="112dp"
+        android:layout_height="84dp">
+
+        <TextView
+            android:id="@+id/noPicture"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@color/khel_tile"
+            android:gravity="center"
+            android:textColor="@color/khel_dim"
+            android:textSize="16sp" />
+
+        <ImageView
+            android:id="@+id/picture"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:scaleType="fitCenter" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="24dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/khel_text"
+            android:textSize="24sp" />
+
+        <TextView
+            android:id="@+id/detail"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="@color/khel_dim"
+            android:textSize="16sp" />
+    </LinearLayout>
+</LinearLayout>

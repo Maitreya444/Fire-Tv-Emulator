@@ -14,7 +14,7 @@ the Look 3 game library is the next milestone.
 
 | Part | State |
 |---|---|
-| Engine (C++): core loading, game loop, 2-player input, audio, run-ahead, saves, scanner, zip | Done. 68 tests pass, also under ThreadSanitizer and AddressSanitizer |
+| Engine (C++): core loading, game loop, 2-player input, audio, run-ahead, saves, scanner, zip | Done. 70 tests pass, also under ThreadSanitizer and AddressSanitizer |
 | OpenGL ES renderer, 4 screen sizes, crisp/smooth | Done. Shaders tested on a software GPU |
 | Oboe audio, JNI bridge | Working on a Fire TV Stick (3rd gen, Fire OS 7) |
 | Kotlin: game screen, pause menu, controllers, settings, controller test | Working on the stick; NES tested |
@@ -59,6 +59,9 @@ Start with just NES if you like: `.\scripts\build-cores.ps1 -Cores fceumm`.
 adb shell mkdir -p /sdcard/Khel/Games
 adb push "C:\path\to\your\games\." /sdcard/Khel/Games/
 ```
+
+For pictures in the list, put a `.png` or `.jpg` with the same name as the game next to it or in an
+`images/` folder beside it. Without one, the list shows your last auto save.
 
 Then choose **Rescan** in the app. Supported: `.nes .sfc .smc .gb .gbc .md .gen .bin .zip`.
 On Android 11+ sticks use `/sdcard/Android/data/com.khel.app/files/Games/` instead.

@@ -7,7 +7,6 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
-import android.widget.ArrayAdapter
 import android.widget.ListView
 import android.widget.TextView
 import com.khel.app.data.Console
@@ -31,6 +30,7 @@ class MainActivity : Activity() {
     private lateinit var list: ListView
     private lateinit var status: TextView
     private var games: List<Game> = emptyList()
+    private var adapter: GameListAdapter? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -51,6 +51,16 @@ class MainActivity : Activity() {
         } else {
             rescan()
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        adapter?.notifyDataSetChanged()  // a game just played may have a new screenshot
+    }
+
+    override fun onDestroy() {
+        adapter?.close()
+        super.onDestroy()
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, results: IntArray) {
@@ -83,9 +93,9 @@ class MainActivity : Activity() {
 
     private fun show(found: List<Game>) {
         games = found
-        val rows = listOf("Settings", "Controller test", "Rescan") +
-            found.map { "${it.title}   ·   ${it.console.label}" }
-        list.adapter = ArrayAdapter(this, R.layout.row_game, rows)
+        adapter?.close()
+        adapter = GameListAdapter(repo, listOf("Settings", "Controller test", "Rescan"), found)
+        list.adapter = adapter
         list.requestFocus()
         status.text = if (found.isEmpty()) {
             "No games yet. Put them in ${repo.sharedGamesDir}\nor ${repo.appGamesDir}"

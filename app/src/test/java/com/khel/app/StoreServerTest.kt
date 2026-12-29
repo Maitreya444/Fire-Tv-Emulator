@@ -16,7 +16,9 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.util.Base64
+import java.util.concurrent.TimeUnit
 
 /** Against a server that only says what it is told to. The script has its own tests, in store/test. */
 class StoreServerTest {
@@ -29,7 +31,7 @@ class StoreServerTest {
     @Before
     fun start() {
         http.start()
-        server = StoreServer(http.url("/exec").toString(), "secret") { Base64.getMimeDecoder().wrap(it) }
+        server = StoreServer(http.url("/exec").toString(), "secret") { LikeAndroid(it) }
     }
 
     @After
@@ -68,6 +70,17 @@ class StoreServerTest {
     }
 
     @Test
+    fun aFileInTinyPiecesIsComplete() {
+        val game = ByteArray(300) { (it * 7).toByte() }
+        http.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "/echo?once=1"))
+        http.enqueue(
+            MockResponse().setBody(Base64.getEncoder().encodeToString(game)).throttleBody(3, 1, TimeUnit.MILLISECONDS),
+        )
+        server.download("id-1", target)
+        assertEquals(game.toList(), target.readBytes().toList())
+    }
+
+    @Test
     fun tellsWhyTheStoreSaidNo() {
         answer("""{"error": "wrong password"}""")
         assertEquals("wrong password", assertThrows(StoreRefused::class.java) { server.list() }.reason)
@@ -91,5 +104,24 @@ class StoreServerTest {
         answer(Base64.getEncoder().encodeToString(ByteArray(100_000)))
         assertThrows(IOException::class.java) { server.download("x", target) { throw IOException("stop") } }
         assertEquals(emptyList<String>(), folder.root.list().orEmpty().toList())
+    }
+
+    /** Like android.util.Base64InputStream: if one read brings no whole group of 4 letters, it says that was all. */
+    private class LikeAndroid(private val letters: InputStream) : InputStream() {
+        private val buffer = ByteArray(2048)
+        private var group = ""
+        private var bytes = byteArrayOf()
+        private var next = 0
+
+        override fun read(): Int {
+            if (next == bytes.size) {
+                group += String(buffer, 0, letters.read(buffer).coerceAtLeast(0), Charsets.US_ASCII)
+                val whole = group.length / 4 * 4
+                bytes = Base64.getDecoder().decode(group.take(whole))
+                group = group.drop(whole)
+                next = 0
+            }
+            return if (next == bytes.size) -1 else bytes[next++].toInt() and 255
+        }
     }
 }

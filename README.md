@@ -158,7 +158,8 @@ It is free, and your folder stays private.
 2. Open a game and choose **Download**. You can go on looking for more games while it loads.
 3. Choose **Play**. That's all.
 
-New games in your folder show up in the Store by themselves.
+New games in your folder show up in the Store by themselves. The first time, the Store needs up to a minute to look
+through a large folder. After that it opens right away.
 
 **No space left?** Open **My Games**. You see how much space your games need. Open a game and choose
 **Delete from this TV**. Your saved game stays. So if you download the game again, you can continue where you stopped.
@@ -281,7 +282,7 @@ Do you write code? [docs/architecture.md](docs/architecture.md) has all the deta
 | Game library, search, saves, two controllers | Works on a real Fire TV Stick |
 | NES, SNES, Game Boy, Mega Drive and Master System games | Work on a real Fire TV Stick |
 | Game Gear games | Work in our tests on a computer. Not tried on a real stick yet |
-| Store and My Games | Work in our tests on a computer. Not tried on a real stick yet |
+| Store (with a real Google Drive folder) and My Games | Work on a real Fire TV Stick |
 | Playing NES games with a friend far away | Works in our tests on a computer. Not tried on a real stick yet |
 | Playing games of the other consoles with a friend far away | Not made yet |
 | Sending games to the stick from a web page | Not made yet |

@@ -34,15 +34,18 @@ You do this once, in the browser on your computer.
 const PASSWORD = 'your-password';
 ```
 
-5. Press **Ctrl + S** to save. Above the code, choose **check** in the list, and press **Run**.
-6. Google asks for your permission. Press **Review permissions** and choose your account. Google says it hasn't
+5. Press the gear (**Project Settings**) on the left and tick **Show "appsscript.json" manifest file in editor**.
+   Go back to the editor (**< >** on the left) and open `appsscript.json`. Delete everything in it and paste
+   everything from [appsscript.json](appsscript.json). It lets the script read your Drive, but not change it.
+6. Press **Ctrl + S** to save. Open `Code.gs` again. Above the code, choose **check** in the list, and press **Run**.
+7. Google asks for your permission. Press **Review permissions** and choose your account. Google says it hasn't
    verified this app. That is right: you made it yourself, just now. Press **Advanced**, then
    **Go to … (unsafe)**, then **Allow**.
-7. Below the code you now see what the app will see, for example `Folder "Games": 120 games.`
-8. Press **Deploy → New deployment**. Press the gear and choose **Web app**. Set:
+8. Below the code you now see what the app will see, for example `Folder "Games": 120 games, found in 3 seconds.`
+9. Press **Deploy → New deployment**. Press the gear and choose **Web app**. Set:
    - **Execute as:** Me
    - **Who has access:** Anyone. (The TV has no Google account. Your password keeps strangers out.)
-9. Press **Deploy** and copy the **Web app URL**. It ends with `/exec`.
+10. Press **Deploy** and copy the **Web app URL**. It ends with `/exec`.
 
 Now tell the app. Open the file `local.properties` in the main folder and add these two lines, with your
 address and your password:
@@ -63,8 +66,9 @@ your app file can download the games in this folder.** So don't put that file on
 |---|---|
 | no folder | Give the folder with your games a star |
 | several folders | More than one folder has a star. Write the name of the right one in the script: `const FOLDER = 'Games';` |
+| Drive is not defined | Look at step 5: `appsscript.json` must have the text from this folder |
 | their passwords are different | Write the same password in the script and in `local.properties` |
-| the answer didn't come from the store | Look at step 8: **Anyone** must have access. And the address must end with `/exec` |
+| the answer didn't come from the store | Look at step 9: **Anyone** must have access. And the address must end with `/exec` |
 
 **After you change the script,** save it and press **Deploy → Manage deployments → ✎ → Version: New version → Deploy**.
 Before that, the TV still gets the old one. The address stays the same.

@@ -108,8 +108,12 @@ Google Drive folder ← store/Code.gs (Google Apps Script, in the owner's accoun
 
 - The app knows its store from `khel.store` and `khel.store.password` in `local.properties`. Without them there is
   no Store tab. Both are inside the APK, so an APK gives its owner's games to whoever has it.
-- The script gives out one folder, read-only, and only files inside it. A TV can't sign in to Google Drive by
-  itself: Google lets TVs see only files that the same app made.
+- The script gives out one folder, read-only. Each id in its list has a signature, and it only sends files whose
+  signature is right. (Asking Google which folder a file is in doesn't work if someone else shared the folder.)
+- A TV can't sign in to Google Drive by itself: Google lets TVs see only files that the same app made.
+- The list comes from the Drive API, 1000 files at once and one folder at a time. Folders of other machines are skipped.
+- Google sends its answers packed, so they come out in pieces of any length. `FullReads` in `StoreServer` is for that:
+  Android's `Base64InputStream` takes a read of fewer than 4 letters for the end. `store/local/server.js` does it too.
 - `StoreList` reads the list. The console comes from the file's ending, its folder, or its title if only one
   console has a game with this title. Otherwise the game is under "Other games", and shows its console after the
   download. Files for other machines, and files over 32 MB, are left out.
@@ -332,7 +336,8 @@ The measuring itself slowed the stick down. Without it, an SNES game left out ab
 
 ## Known gaps
 
-- The store was tried on a virtual TV with a stand-in for Google. Not yet with the real Google Drive, and not on a stick.
+- The store's list is slow to make: about 40 to 65 seconds for a folder with 4400 games and a picture for most of them
+  (2026-12-30). The app shows the list from last time meanwhile.
 - Online play was tried between a virtual TV and a PC, also through the real server at Cloudflare. Never on
   a stick, never between two real homes, and never through Cloudflare's relay.
 - Online play is for NES only (`Rooms.canPlay`). The other cores must first show that two of them stay in step.

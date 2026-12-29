@@ -5,6 +5,7 @@
 import { createServer } from "node:http";
 import { dirname, resolve } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
+import { constants, createGzip } from "node:zlib";
 import { runScript } from "./google.js";
 
 const [folder, port = 8788, speed = 100_000] = process.argv.slice(2);
@@ -17,13 +18,16 @@ createServer(async (request, response) => {
     // One time only, like Google's.
     const answer = answers.get(request.url);
     answers.delete(request.url);
-    response.writeHead(answer === undefined ? 404 : 200, { "Content-Type": "text/plain" });
-    const step = 32 * 1024;
+    // Packed, and in pieces of an odd length: also like Google's.
+    response.writeHead(answer === undefined ? 404 : 200, { "Content-Type": "text/plain", "Content-Encoding": "gzip" });
+    const packed = createGzip({ flush: constants.Z_SYNC_FLUSH });
+    packed.pipe(response);
+    const step = 32 * 1024 + 1;
     for (let at = 0; at < (answer?.length ?? 0); at += step) {
-      response.write(answer.slice(at, at + step));
+      packed.write(answer.slice(at, at + step));
       await wait((step / 1024 / speed) * 1000);
     }
-    return response.end();
+    return packed.end();
   }
   let question = "";
   for await (const part of request) question += part;

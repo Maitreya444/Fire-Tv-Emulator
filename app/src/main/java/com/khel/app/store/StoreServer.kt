@@ -4,6 +4,7 @@ import org.json.JSONException
 import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.File
+import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
@@ -49,7 +50,7 @@ class StoreServer(
                 throw StoreRefused(JSONObject(answer.readBytes().decodeToString()).optString("error"))
             }
             if (first == '<'.code) throw NotTheStore()  // a web page
-            save(decode(answer), target, onBytes)
+            save(decode(FullReads(answer)), target, onBytes)
         }
     }
 
@@ -67,6 +68,22 @@ class StoreServer(
             return BufferedInputStream(connection.inputStream).use(read)
         } finally {
             connection.disconnect()
+        }
+    }
+
+    /**
+     * Only the last read brings less than was asked for. Android's Base64InputStream needs that: when
+     * a read brings fewer than 4 letters, it takes them for the end of the file.
+     */
+    private class FullReads(from: InputStream) : FilterInputStream(from) {
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            var filled = 0
+            while (filled < length) {
+                val n = super.read(buffer, offset + filled, length - filled)
+                if (n < 0) break
+                filled += n
+            }
+            return if (filled == 0 && length > 0) -1 else filled
         }
     }
 

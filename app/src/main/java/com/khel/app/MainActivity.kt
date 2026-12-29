@@ -66,6 +66,7 @@ class MainActivity : Activity() {
     private var lookAgain = false
     private var search = GameSearch<Card>(emptyList())
     private var searches = 0
+    private var searchedInStore: List<StoreGame> = emptyList()
     private var lastPlayed: Map<String, Long> = emptyMap()
     private var library = library()  // needs the ones above
     private var openPage: Page? = null
@@ -193,6 +194,7 @@ class MainActivity : Activity() {
     private fun renewSearch(here: GamesHere) {
         val mine = games
         val others = store?.games.orEmpty()
+        searchedInStore = others
         val number = ++searches
         Thread {
             // Takes names apart, which is slow for thousands of games.
@@ -301,7 +303,8 @@ class MainActivity : Activity() {
 
     private val storeListener = object : Store.Listener {
         override fun onStoreChanged() {
-            if (store?.isLooking == false) renewSearch(GamesHere(games) { store?.crcOf(it) })
+            // The list from last time comes long before the new one.
+            if (store?.games.orEmpty() !== searchedInStore) renewSearch(GamesHere(games) { store?.crcOf(it) })
             if (openPage != Page.Store) return
             storePage?.show(keepPlaces = true)
             if (currentFocus == null) focusContents()

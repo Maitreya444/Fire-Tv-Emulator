@@ -6,8 +6,32 @@
 const PASSWORD = ''; // the same as khel.store.password in local.properties; without one it answers nobody
 const FOLDER = ''; // the name of the folder with the games; empty: the folder with a star
 
-const GAME = /\.(nes|unf|sfc|smc|gb|gbc|md|gen|sms|gg|bin|zip)$/i;
+const GAME = /^(?!readme\.).*\.(nes|unf|sfc|smc|gb|gbc|md|gen|sms|gg|bin|zip)$/i;
 const PICTURE = /\.(png|jpe?g|webp)$/i;
+const SIGNATURE = 32; // letters
+const FOLDER_TYPE = 'application/vnd.google-apps.folder';
+/** Nothing in these is for Khel. It would hide their games anyway (StoreGame.kt); this saves the time to look. */
+const OTHER_FOLDERS = new RegExp(
+  '^(arcade|mame.*|fba|fbneo|cps[123]|neogeo.*|naomi|atomiswave|n64|nintendo64|gba|gameboyadvance|virtualboy|n?ds|3ds|' +
+    'gamecube|gc|wiiu?|switch|ps[x1-5p]|psvita|playstation.*|ppsspp|xbox.*|fds|sega32x|segacd|megacd|saturn|dreamcast|' +
+    'sg1000|msx.*|atari.*|lynx|pcengine.*|tg16|wonderswan.*|ngpc?|dos|scummvm|bios|videos?|manuals?)$',
+  'i',
+);
+
+/** Run this one in the editor: it asks for your permission, and then says what the app will see. */
+function check() {
+  const start = Date.now();
+  const folder = storeFolder();
+  const games = list(folder);
+  const seconds = Math.ceil((Date.now() - start) / 1000);
+  console.log(`Folder "${folder.getName()}": ${games.length} games, found in ${seconds} seconds.`);
+  if (games.length > 0) {
+    const smallest = games.reduce((a, b) => (b.size < a.size ? b : a));
+    contents(smallest.id);
+    console.log(`"${smallest.name}" can be downloaded.`);
+  }
+  if (!PASSWORD) console.log('There is no password yet, so the app gets no answer.');
+}
 
 /**
  * The app asks with {password, what: 'list'} or {password, what: 'file', id}. The answer is JSON,
@@ -16,13 +40,6 @@ const PICTURE = /\.(png|jpe?g|webp)$/i;
  */
 function doPost(request) {
   return ContentService.createTextOutput(answer(request.postData.contents));
-}
-
-/** Run this one in the editor: it asks for your permission, and then says what the app will see. */
-function check() {
-  const folder = storeFolder();
-  console.log(`Folder "${folder.getName()}": ${list(folder).length} games.`);
-  if (!PASSWORD) console.log('There is no password yet, so the app gets no answer.');
 }
 
 function answer(question) {
@@ -48,44 +65,89 @@ function storeFolder() {
   return found[0];
 }
 
-/** The games in `folder` and the folders inside it. `path` says which folders: ['nes']. */
-function list(folder, path = []) {
-  const files = all(folder.getFiles());
-  const folders = all(folder.getFolders());
-  // A game's picture has the same name, next to it or in images/.
-  const pictures = new Map();
-  if (files.some((f) => GAME.test(f.getName()))) {
-    const images = folders.filter((f) => f.getName().toLowerCase() === 'images');
-    for (const file of [...images.flatMap((f) => all(f.getFiles())), ...files]) {
-      if (PICTURE.test(file.getName())) pictures.set(stem(file), file.getId());
+/** The games in the folder and all folders inside it. `folders` says in which one: ['nes']. */
+function list(folder) {
+  const folders = [{ id: folder.getId(), path: [] }];
+  const files = [];
+  for (const { id, path } of folders) {
+    for (const item of itemsIn(id)) {
+      if (item.mimeType !== FOLDER_TYPE) files.push({ ...item, path });
+      else if (!OTHER_FOLDERS.test(item.name)) folders.push({ id: item.id, path: [...path, item.name] });
     }
   }
-  const games = files
-    .filter((f) => GAME.test(f.getName()))
-    .map((f) => ({
-      id: f.getId(),
-      name: f.getName(),
-      folders: path,
-      size: f.getSize(),
-      added: f.getDateCreated().getTime(),
-      picture: pictures.get(stem(f)),
-    }));
-  return games.concat(...folders.map((f) => list(f, [...path, f.getName()])));
+
+  // A game's picture has the same name, next to it or in images/.
+  const pictures = new Map();
+  const place = (path, name) => [...path, stem(name)].join('/').toLowerCase();
+  for (const { id, name, path } of files.filter((f) => PICTURE.test(f.name))) {
+    if (path.at(-1)?.toLowerCase() !== 'images') {
+      pictures.set(place(path, name), id);
+    } else if (!pictures.has(place(path.slice(0, -1), name))) {
+      pictures.set(place(path.slice(0, -1), name), id);
+    }
+  }
+  const sign = signer();
+  return files
+    .filter((f) => GAME.test(f.name))
+    .map(({ id, name, path, size, createdTime }) => {
+      const picture = pictures.get(place(path, name));
+      return {
+        id: sign(id),
+        name,
+        folders: path,
+        size: Number(size),
+        added: Date.parse(createdTime),
+        picture: picture && sign(picture),
+      };
+    });
 }
 
-function contents(id) {
-  const file = DriveApp.getFileById(id);
-  if (!isIn(file, storeFolder().getId())) throw new Error('not in the store');
-  return Utilities.base64Encode(file.getBlob().getBytes());
+/**
+ * DriveApp would ask Google about every single file. This gets up to 1000 with one question. It has
+ * to be one folder at a time: if someone else shared the folder with you, Google finds nothing for
+ * "in this folder or in that one".
+ */
+function itemsIn(folderId) {
+  const items = [];
+  let pageToken = null;
+  do {
+    const page = Drive.Files.list({
+      q: `'${folderId}' in parents and trashed = false`,
+      fields: 'nextPageToken, files(id, name, mimeType, size, createdTime)',
+      pageSize: 1000,
+      pageToken,
+      supportsAllDrives: true,
+      includeItemsFromAllDrives: true,
+    });
+    items.push(...page.files);
+    pageToken = page.nextPageToken;
+  } while (pageToken);
+  return items;
 }
 
-/** Your other files stay yours, even if someone knows their id. */
-function isIn(item, folderId) {
-  return all(item.getParents()).some((parent) => parent.getId() === folderId || isIn(parent, folderId));
+function contents(signedId) {
+  const id = signedId.slice(0, -SIGNATURE);
+  if (signer()(id) !== signedId) throw new Error('not in the store');
+  return Utilities.base64Encode(DriveApp.getFileById(id).getBlob().getBytes());
 }
 
-function stem(file) {
-  return file.getName().replace(/\.[^.]*$/, '').toLowerCase();
+/**
+ * The list has a signature after each id, and only files with the right one are given out. So your
+ * other files stay yours, even if someone knows their id and the password. The key never leaves Google.
+ */
+function signer() {
+  const properties = PropertiesService.getScriptProperties();
+  let key = properties.getProperty('key');
+  if (!key) {
+    key = Utilities.getUuid() + Utilities.getUuid();
+    properties.setProperty('key', key);
+  }
+  const hex = (byte) => (byte & 255).toString(16).padStart(2, '0');
+  return (id) => id + Utilities.computeHmacSha256Signature(id, key).map(hex).join('').slice(0, SIGNATURE);
+}
+
+function stem(name) {
+  return name.replace(/\.[^.]*$/, '');
 }
 
 function all(iterator) {

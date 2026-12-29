@@ -228,6 +228,13 @@ std::uint8_t* Core::save_ram(std::size_t& size) const {
     return size ? data : nullptr;
 }
 
+const std::uint8_t* Core::system_ram(std::size_t& size) const {
+    size = api_->get_memory_size(RETRO_MEMORY_SYSTEM_RAM);
+    const auto* data = static_cast<const std::uint8_t*>(api_->get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
+    if (!data) size = 0;
+    return size ? data : nullptr;
+}
+
 void Core::set_controller(unsigned port, unsigned device) { api_->set_controller_port_device(port, device); }
 
 void Core::register_options(const void* raw) {

@@ -29,10 +29,12 @@ add_library(khel_engine STATIC
     src/frame_pacer.cpp
     src/game_scanner.cpp
     src/log.cpp
+    src/online_play.cpp
     src/resampler.cpp
     src/rom.cpp
     src/save_store.cpp
     src/save_worker.cpp
+    src/udp_link.cpp
     src/version.cpp
     src/viewport.cpp
     src/zip_reader.cpp
@@ -63,6 +65,7 @@ if(NOT ANDROID)
             tests/save_test.cpp
             tests/core_test.cpp
             tests/emulator_test.cpp
+            tests/online_test.cpp
             tests/scanner_test.cpp
         )
         target_link_libraries(engine_tests PRIVATE khel_engine)

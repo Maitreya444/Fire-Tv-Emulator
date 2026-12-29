@@ -178,6 +178,7 @@ Do you write code? [docs/architecture.md](docs/architecture.md) has all the deta
 | Game library, search, saves, two controllers | Works on a real Fire TV Stick |
 | NES, SNES, Game Boy, Mega Drive and Master System games | Work on a real Fire TV Stick |
 | Game Gear games | Work in our tests on a computer. Not tried on a real stick yet |
+| Playing with a friend over the internet | We are building it. The first part works in our tests on a computer |
 | Sending games to the stick from a web page | Not made yet |
 
 ## Thank you

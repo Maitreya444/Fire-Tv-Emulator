@@ -98,6 +98,9 @@ public:
     // In-game save memory (battery-backed RAM). Empty if the game has none.
     std::uint8_t* save_ram(std::size_t& size) const;
 
+    // The console's main memory. Empty if the core doesn't show it.
+    const std::uint8_t* system_ram(std::size_t& size) const;
+
     // RETRO_DEVICE_JOYPAD for normal controllers; adapters come later.
     void set_controller(unsigned port, unsigned device);
 

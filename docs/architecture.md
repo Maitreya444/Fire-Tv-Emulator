@@ -36,12 +36,14 @@ khel/
 │  │  ├─ frame_pacer.h            1 frame per TV refresh, or real time for 50 Hz
 │  │  ├─ viewport.h               Original / Stretch / Wide / Zoom
 │  │  ├─ save_store.h, save_worker.h, bmp.h
+│  │  ├─ online_play.h            two players at two TVs, in step
+│  │  ├─ net_link.h, udp_link.h   the road between them
 │  │  ├─ rom.h, zip_reader.h, console.h, game_scanner.h
 │  │  └─ log.h, dynamic_library.h, libretro_ext.h
-│  └─ tests/                      76 tests + fake_core.cpp (a stand-in core)
+│  └─ tests/                      96 tests + fake_core.cpp (a stand-in core)
 ├─ cores/                       libretro cores as git submodules, never edited
 ├─ third_party/libretro/        libretro.h (MIT)
-├─ tools/desktop-runner/        runs a core on a PC, saves a screenshot
+├─ tools/desktop-runner/        runs a core on a PC, saves a screenshot, can be an online player
 ├─ scripts/build-cores.*        builds cores with the NDK
 ├─ scripts/make-game-info.py    makes the genre list from libretro-database
 └─ docs/
@@ -152,6 +154,55 @@ every 5 ms, and pressing buttons doesn't wake it. `BluetoothWaker` prevents that
 Measured on the stick with the Ares on 2026-12-29, while games were played: it never fell asleep in
 more than 7 minutes of recording. Bluetooth LE controllers don't need any of this.
 
+## Online play
+
+The engine part is done. The app has no screen for it yet, and there is no server that brings two homes
+together (see "Known gaps").
+
+Both devices run the whole game and send each other only their buttons, about 60 small packets a second.
+
+```
+host                                      guest
+  ←──────────── Hello: game CRC, core ──────  every 0.1 s until the host answers
+  ── State: the console, zlib, in pieces ──→  loads it
+  ←──────────────── StateAck ───────────────
+loads the same state, starts
+  ←──── Input: buttons, checksum, delay ───→  both, once per frame
+```
+
+- **In step.** Frame n runs only when both players' buttons for frame n are known. The same start and the
+  same buttons give the same game. The host is player 1, the guest is player 2.
+- **Delay.** A button counts a few frames after it was pressed, on both sides. That hides the trip. The
+  delay comes from the measured round trip, and grows by a frame when buttons come too late four times
+  in ten seconds. It never shrinks during a game.
+- **Lost packets.** Every packet repeats all buttons that the other side hasn't confirmed.
+- **Check.** Every 120 frames both compare a checksum of the console's memory. If it differs, the host
+  sends its state again. The same happens when the host loads a save or restarts the game.
+- **Saves.** The game that counts is the host's. The guest saves nothing, so their own saves are safe.
+- **Run-ahead** is off online.
+
+`OnlinePlay` knows no sockets, only a `NetLink`, so the tests give it a connection as bad as they like.
+`UdpLink` is the only real one so far. It needs an address it can reach: the same home, or a private network
+such as Tailscale.
+
+Real Contra, two PC runners, 3000 frames each, on 2026-12-29. Every checksum was equal, and so was the
+last picture:
+
+| One way | Lost packets | Delay | Frames that came late |
+|---|---|---|---|
+| 0 ms | 0% | 1 frame | 2 |
+| 15 ms | 0.5% | 2 frames | 8 |
+| 40 ms | 1% | 5 frames | 13 |
+| 40 ms | 10% | 6 frames | 7 |
+| 100 ms | 1% | 8 frames | 5 |
+
+Try it (the core built for Linux, see "Tests"):
+
+```bash
+desktop_runner <core.so> <game> 3000 host.ppm --host 5600 --far 40 --loss 1 &
+desktop_runner <core.so> <game> 3000 guest.ppm --join 127.0.0.1 5600 --far 40 --loss 1
+```
+
 ## Saves
 
 Named by the game's CRC32, in the app's private `files/saves/`:
@@ -194,6 +245,9 @@ The measuring itself slowed the stick down. Without it, an SNES game left out ab
 
 ## Known gaps
 
+- Online play has no screens and no server yet, was only tried with NES, and never on a stick.
+- An online guest loads the host's state into the core, and cores don't expect states made to harm them.
+  The key keeps strangers out, but play only with people you trust.
 - Mega Drive games using X/Y/Z need Genesis Plus GX's 6-button pad device selected; not wired yet.
 - Core options are each core's defaults (`coreOptions()` in GameActivity is the place to add some).
 - No free homebrew games bundled yet (`app/src/main/assets/games/`).

@@ -14,6 +14,7 @@
 #include "khel/core.h"
 #include "khel/input_state.h"
 #include "khel/frame_pacer.h"
+#include "khel/online_play.h"
 #include "khel/resampler.h"
 #include "khel/ring_buffer.h"
 #include "khel/save_store.h"
@@ -24,6 +25,7 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -66,7 +68,7 @@ struct EmulatorStats {
     double audio_ratio = 1.0;
 };
 
-class Emulator final : public CoreHost {
+class Emulator final : public CoreHost, private OnlineConsole {
 public:
     static std::unique_ptr<Emulator> open(const EmulatorConfig& config, std::string& error);
     ~Emulator() override;  // writes the in-game save and an auto save, then unloads
@@ -96,6 +98,14 @@ public:
     void set_option(const std::string& key, const std::string& value);
     void flush();  // writes pending saves and waits
 
+    // Online play: from now on this game runs in step with the one at the other end of
+    // `link`. `key`: any number, the same on both sides.
+    // The game that counts is the host's. A guest's own saves stay as they are, and a
+    // guest can't save, load or restart. When it ends, the host's game goes on alone and
+    // the guest's stands still.
+    void start_online(OnlineRole role, std::uint64_t key, std::unique_ptr<NetLink> link);
+    std::optional<OnlineStatus> online_status() const;  // nullopt: never started
+
     std::vector<SlotInfo> slots() const;
     AvInfo av() const;
     Console console() const noexcept { return console_; }
@@ -119,8 +129,16 @@ private:
     std::uint32_t on_input_mask(unsigned port) override;
     void on_av_changed() override { av_dirty_ = true; }
 
+    // OnlineConsole (game thread, inside run_display_frame)
+    bool save_console(std::vector<std::uint8_t>& out) override { return core_->save_state(out); }
+    bool load_console(const std::vector<std::uint8_t>& state) override { return core_->load_state(state); }
+    std::uint32_t console_checksum() override;
+
     using FrameInput = std::array<std::uint32_t, InputState::kPorts>;
     FrameInput read_buttons() const noexcept;
+    int run_frames(int frames, std::int64_t now_ns);  // returns how many really ran
+    bool next_online_frame(std::int64_t now_ns);
+    void go_on_alone();
     void emulate_frame(bool show);
     void update_timing();
     void update_audio_ratio();
@@ -133,6 +151,7 @@ private:
     std::unique_ptr<Core> core_;
     std::unique_ptr<SaveStore> store_;
     Console console_ = Console::Unknown;
+    std::uint32_t game_crc_ = 0;
     std::string game_id_;
 
     mutable std::mutex mutex_;
@@ -170,6 +189,11 @@ private:
     bool snapshot_valid_ = false;
     bool redid_frame_ = false;
     FrameInput frame_input_{};  // the buttons the last frame ran with
+
+    // Online play
+    std::unique_ptr<OnlinePlay> online_;
+    std::optional<OnlineStatus> online_status_;
+    bool guest_ = false;  // the game in here is the other player's: save nothing
 
     // Saves
     std::vector<std::uint8_t> sram_copy_;

@@ -6,7 +6,7 @@
 //     2 = port 1 buttons, 3 = x position
 //   * 44,100 Hz audio at 60.0988 fps (like the NES): 734 frames of sound per frame
 //   * RIGHT on port 0 moves x; START on port 0 changes the in-game save
-//   * save states hold the frame counter, x and the in-game save
+//   * the console's memory and save states hold the frame counter, x and the in-game save
 
 #include "khel/libretro_ext.h"
 
@@ -124,9 +124,11 @@ RETRO_API void retro_unload_game(void) { game_loaded = false; }
 RETRO_API unsigned retro_get_region(void) { return RETRO_REGION_NTSC; }
 
 RETRO_API void* retro_get_memory_data(unsigned id) {
+    if (id == RETRO_MEMORY_SYSTEM_RAM) return &state;
     return id == RETRO_MEMORY_SAVE_RAM ? state.sram : nullptr;
 }
 RETRO_API size_t retro_get_memory_size(unsigned id) {
+    if (id == RETRO_MEMORY_SYSTEM_RAM) return sizeof state;
     return id == RETRO_MEMORY_SAVE_RAM ? sizeof state.sram : 0;
 }
 

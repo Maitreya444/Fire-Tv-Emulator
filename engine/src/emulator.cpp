@@ -4,6 +4,8 @@
 #include "khel/log.h"
 #include "khel/rom.h"
 
+#include <zlib.h>
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -28,6 +30,8 @@ constexpr std::size_t kMinCushion = 768;
 constexpr std::size_t kMaxCushion = 3000;
 constexpr std::size_t kCushionStep = 256;
 constexpr int kCushionCooldownFrames = 60;
+// Online, a frame sometimes comes late and brings no sound. This has room for two of those.
+constexpr std::size_t kOnlineCushion = 2200;
 
 std::size_t initial_cushion(unsigned burst_frames) {
     return std::clamp<std::size_t>(2u * burst_frames, kMinCushion, kMaxCushion);
@@ -49,6 +53,7 @@ std::unique_ptr<Emulator> Emulator::open(const EmulatorConfig& config, std::stri
     std::unique_ptr<Emulator> emu(new Emulator());
     emu->config_ = config;
     emu->console_ = rom->console;
+    emu->game_crc_ = rom->crc32;
     emu->game_id_ = crc_hex(rom->crc32);
 
     std::error_code ec;
@@ -134,17 +139,20 @@ void Emulator::grow_audio_cushion_after_gap() {
 
 void Emulator::run_display_frame(std::int64_t now_ns) {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (paused_) return;
+    if (paused_) {
+        if (online_) online_->idle(now_ns, true);
+        return;
+    }
     if (av_dirty_) {
         av_dirty_ = false;
         update_timing();
     }
-    const int frames = pacer_.frames_to_run(now_ns);
+    const int wanted = pacer_.frames_to_run(now_ns);
     const auto start = std::chrono::steady_clock::now();
 
     grow_audio_cushion_after_gap();
     update_audio_ratio();
-    for (int i = 0; i < frames; ++i) emulate_frame(i == frames - 1);
+    const int frames = run_frames(wanted, now_ns);
 
     const auto end = std::chrono::steady_clock::now();
     last_frame_ms_ = std::chrono::duration<float, std::milli>(end - start).count();
@@ -174,10 +182,39 @@ void Emulator::run_display_frame(std::int64_t now_ns) {
     }
 }
 
+int Emulator::run_frames(int frames, std::int64_t now_ns) {
+    if (online_ && frames == 0) online_->idle(now_ns, false);
+    int ran = 0;
+    for (; ran < frames; ++ran) {
+        if (online_ && !next_online_frame(now_ns)) break;
+        emulate_frame(ran == frames - 1);
+    }
+    if (online_) {
+        online_status_ = online_->status();
+        if (online_->ended() && !guest_) go_on_alone();
+    }
+    return ran;
+}
+
+bool Emulator::next_online_frame(std::int64_t now_ns) {
+    // Whoever plays here is one player, whichever controller they use.
+    OnlinePlay::Buttons both{};
+    if (!online_->advance(now_ns, input_.get(0) | input_.get(1), both)) return false;
+    frame_input_ = {both[0], both[1]};
+    return true;
+}
+
+void Emulator::go_on_alone() {
+    online_.reset();
+    runahead_active_ = runahead_wanted_;
+    snapshot_valid_ = false;
+}
+
 void Emulator::emulate_frame(bool show) {
     ++frames_emulated_;
     if (!runahead_active_) {
-        core_->set_output_enabled(show, true);
+        // Online, always with a picture: a core may do things differently without one.
+        core_->set_output_enabled(show || online_, true);
         core_->run();
         core_->set_output_enabled(true, true);
         return;
@@ -215,7 +252,7 @@ Emulator::FrameInput Emulator::read_buttons() const noexcept {
 }
 
 std::uint32_t Emulator::on_input_mask(unsigned port) {
-    if (!runahead_active_) return input_.get(port);  // the very latest
+    if (!runahead_active_ && !online_) return input_.get(port);  // the very latest
     return port < InputState::kPorts ? frame_input_[port] : 0;
 }
 
@@ -287,6 +324,7 @@ void Emulator::load_sram() {
 
 void Emulator::check_sram(bool force) {
     frames_since_sram_check_ = 0;
+    if (guest_) return;
     std::size_t size = 0;
     const std::uint8_t* ram = core_->save_ram(size);
     if (!ram) return;
@@ -303,6 +341,7 @@ void Emulator::check_sram(bool force) {
 void Emulator::queue_auto_save() {
     frames_since_auto_save_ = 0;
     played_since_auto_save_ = false;
+    if (guest_) return;
     std::vector<std::uint8_t> state;
     if (!core_->save_state(state)) return;
     std::vector<std::uint8_t> picture = frame_;  // encode on the worker, not here
@@ -332,6 +371,10 @@ bool Emulator::save_slot(int slot, std::string* error) {
     auto result = done->get_future();
     {
         std::lock_guard<std::mutex> lock(mutex_);
+        if (guest_) {
+            if (error) *error = "Only the player who started the game can save it.";
+            return false;
+        }
         std::vector<std::uint8_t> state;
         if (!core_->save_state(state)) {
             if (error) *error = "this game can't be saved here";
@@ -357,6 +400,10 @@ bool Emulator::save_slot(int slot, std::string* error) {
 bool Emulator::load_slot(int slot, std::string* message) {
     worker_.wait_idle();  // a save to this slot may still be on its way to disk
     std::lock_guard<std::mutex> lock(mutex_);
+    if (guest_) {
+        if (message) *message = "Only the player who started the game can load a save.";
+        return false;
+    }
     std::string warning;
     auto state = store_->read_state(slot, warning);
     if (!state) {
@@ -369,6 +416,7 @@ bool Emulator::load_slot(int slot, std::string* message) {
     }
     if (message) *message = warning;
     snapshot_valid_ = false;  // never rewind to before the load
+    if (online_) online_->resync();
     pacer_.reset_clock();
     return true;
 }
@@ -385,8 +433,10 @@ void Emulator::flush() {
 
 void Emulator::reset() {
     std::lock_guard<std::mutex> lock(mutex_);
+    if (guest_) return;
     core_->reset();
     snapshot_valid_ = false;  // never rewind to before the restart
+    if (online_) online_->resync();
 }
 
 void Emulator::set_paused(bool paused) {
@@ -405,9 +455,38 @@ void Emulator::set_paused(bool paused) {
 void Emulator::set_runahead(bool enabled) {
     std::lock_guard<std::mutex> lock(mutex_);
     runahead_wanted_ = enabled;
-    runahead_active_ = enabled;
+    runahead_active_ = enabled && !online_;
     snapshot_valid_ = false;
     slow_frames_ = 0;
+}
+
+void Emulator::start_online(OnlineRole role, std::uint64_t key, std::unique_ptr<NetLink> link) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    check_sram(false);  // the last chance for a guest's own game
+    if (played_since_auto_save_) queue_auto_save();
+    OnlineConfig config;
+    config.role = role;
+    config.key = key;
+    config.game_crc = game_crc_;
+    config.core = core_->info().name + " " + core_->info().version;
+    config.fps = pacer_.effective_fps();
+    OnlineConsole& console = *this;
+    online_ = std::make_unique<OnlinePlay>(std::move(config), std::move(link), console);
+    online_status_ = online_->status();
+    guest_ = role == OnlineRole::Guest;
+    runahead_active_ = false;
+    target_fill_frames_ = std::max(target_fill_frames_, kOnlineCushion);
+}
+
+std::optional<OnlineStatus> Emulator::online_status() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return online_status_;
+}
+
+std::uint32_t Emulator::console_checksum() {
+    std::size_t size = 0;
+    const std::uint8_t* ram = core_->system_ram(size);
+    return ram ? static_cast<std::uint32_t>(::crc32(0, ram, static_cast<uInt>(size))) : 0;
 }
 
 void Emulator::set_display_fps(double fps) {

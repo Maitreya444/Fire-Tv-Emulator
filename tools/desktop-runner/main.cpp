@@ -6,45 +6,200 @@
 //
 // Example (core built for Linux/WSL, e.g. from cores/fceumm with `make`):
 //   desktop_runner cores/fceumm/fceumm_libretro.so "Games/Moon Courier.nes" 600 shot.ppm
+//
+// It can also be a player in an online game, which presses buttons like someone
+// who doesn't know the game. Start it twice, or once against a TV:
+//   desktop_runner <core.so> <game> [frames] [out.ppm] --host 5600
+//   desktop_runner <core.so> <game> [frames] [out.ppm] --join 192.168.1.20 5600
+//
+//   --far <ms>    pretend that packets need this much longer to get here
+//   --loss <%>    ... and that this many get lost
+//   --fps <n>     the speed of this "TV", 60 if not given
 
 #include "khel/emulator.h"
+#include "khel/libretro_ext.h"
 #include "khel/log.h"
+#include "khel/udp_link.h"
 
+#include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <deque>
 #include <filesystem>
 #include <fstream>
+#include <optional>
+#include <random>
 #include <string>
+#include <thread>
+#include <vector>
 
-int main(int argc, char** argv) {
-    if (argc < 3) {
-        std::fprintf(stderr, "usage: %s <core> <game> [frames=600] [out.ppm]\n", argv[0]);
-        return 2;
+namespace {
+
+using Clock = std::chrono::steady_clock;
+
+struct Arguments {
+    std::string core, game;
+    int frames = 600;
+    std::string picture = "frame.ppm";
+    std::optional<khel::OnlineRole> online;
+    std::string address;
+    std::uint16_t port = 0;
+    double far_ms = 0;
+    double loss = 0;
+    double fps = 60;
+};
+
+std::optional<Arguments> read_arguments(int argc, char** argv) {
+    Arguments a;
+    std::vector<std::string> plain;
+    for (int i = 1; i < argc; ++i) {
+        const std::string arg = argv[i];
+        const auto next = [&] { return i + 1 < argc ? std::string(argv[++i]) : std::string(); };
+        const auto number = [&] { return std::atof(next().c_str()); };
+        if (arg == "--host") {
+            a.online = khel::OnlineRole::Host;
+            a.port = static_cast<std::uint16_t>(number());
+        } else if (arg == "--join") {
+            a.online = khel::OnlineRole::Guest;
+            a.address = next();
+            a.port = static_cast<std::uint16_t>(number());
+        } else if (arg == "--far") {
+            a.far_ms = number();
+        } else if (arg == "--loss") {
+            a.loss = number() / 100;
+        } else if (arg == "--fps") {
+            a.fps = std::max(1.0, number());
+        } else {
+            plain.push_back(arg);
+        }
     }
-    const int frames = argc > 3 ? std::atoi(argv[3]) : 600;
-    const std::string out_path = argc > 4 ? argv[4] : "frame.ppm";
-    const auto base = std::filesystem::temp_directory_path() / "khel_runner";
+    if (plain.size() < 2) return std::nullopt;
+    a.core = plain[0];
+    a.game = plain[1];
+    if (plain.size() > 2) a.frames = std::atoi(plain[2].c_str());
+    if (plain.size() > 3) a.picture = plain[3];
+    return a;
+}
 
-    khel::EmulatorConfig config;
-    config.core_path = argv[1];
-    config.game_path = argv[2];
-    config.system_dir = (base / "system").string();
-    config.save_dir = (base / "saves").string();
-    config.cache_dir = (base / "cache").string();
+// Makes a nearby player seem far away.
+class FarLink final : public khel::NetLink {
+public:
+    FarLink(std::unique_ptr<khel::NetLink> near, double ms, double loss)
+        : near_(std::move(near)), delay_(static_cast<std::int64_t>(ms * 1000)), loss_(loss) {}
 
+    void send(const std::uint8_t* data, std::size_t size) override { near_->send(data, size); }
+    std::size_t receive(std::uint8_t* out, std::size_t capacity) override {
+        const auto now = Clock::now();
+        std::vector<std::uint8_t> packet(2048);
+        while (const std::size_t size = near_->receive(packet.data(), packet.size())) {
+            near_->trust_sender();  // both are on this desk
+            if (std::bernoulli_distribution(loss_)(random_)) continue;
+            waiting_.push_back({now + delay_, {packet.begin(), packet.begin() + static_cast<std::ptrdiff_t>(size)}});
+        }
+        if (waiting_.empty() || waiting_.front().arrives > now) return 0;
+        const std::size_t size = std::min(capacity, waiting_.front().bytes.size());
+        std::copy_n(waiting_.front().bytes.begin(), size, out);
+        waiting_.pop_front();
+        return size;
+    }
+
+private:
+    struct Waiting {
+        Clock::time_point arrives;
+        std::vector<std::uint8_t> bytes;
+    };
+    std::unique_ptr<khel::NetLink> near_;
+    std::chrono::microseconds delay_;
+    double loss_;
+    std::mt19937 random_{std::random_device{}()};
+    std::deque<Waiting> waiting_;
+};
+
+// Chooses two players in the menu, then runs to the right, jumps and shoots.
+class Fingers {
+public:
+    explicit Fingers(bool host) : host_(host), random_(host ? 1u : 2u) {}
+    std::uint32_t press(int frame) {
+        const auto button = [](unsigned id) { return 1u << id; };
+        if (frame < 600) {
+            if (!host_) return 0;
+            if (frame > 300 && frame < 306) return button(RETRO_DEVICE_ID_JOYPAD_SELECT);
+            return frame > 360 && frame % 60 < 6 ? button(RETRO_DEVICE_ID_JOYPAD_START) : 0;
+        }
+        if (frame % 8 == 0) {
+            const unsigned way = random_() % 10;
+            held_ = button(way < 7   ? RETRO_DEVICE_ID_JOYPAD_RIGHT
+                           : way < 8 ? RETRO_DEVICE_ID_JOYPAD_LEFT
+                           : way < 9 ? RETRO_DEVICE_ID_JOYPAD_UP
+                                     : RETRO_DEVICE_ID_JOYPAD_DOWN);
+            if (random_() % 3 == 0) held_ |= button(RETRO_DEVICE_ID_JOYPAD_A);
+            if (random_() % 2 == 0) held_ |= button(RETRO_DEVICE_ID_JOYPAD_B);
+        }
+        return held_;
+    }
+
+private:
+    bool host_;
+    std::mt19937 random_;
+    std::uint32_t held_ = 0;
+};
+
+const char* name(khel::OnlinePhase phase) {
+    switch (phase) {
+        case khel::OnlinePhase::Connecting: return "connecting";
+        case khel::OnlinePhase::Starting: return "starting";
+        case khel::OnlinePhase::Playing: return "playing";
+        case khel::OnlinePhase::Ended: return "ended";
+    }
+    return "?";
+}
+
+// Plays in real time until `frames` have run online. False: it ended too early.
+bool play_online(khel::Emulator& emu, const Arguments& a) {
     std::string error;
-    auto emu = khel::Emulator::open(config, error);
-    if (!emu) {
+    std::unique_ptr<khel::NetLink> link = *a.online == khel::OnlineRole::Host
+                                              ? khel::UdpLink::host(a.port, error)
+                                              : khel::UdpLink::join(a.address, a.port, error);
+    if (!link) {
         std::fprintf(stderr, "error: %s\n", error.c_str());
-        return 1;
+        return false;
     }
-    std::int64_t clock = 0;
-    for (int i = 0; i < frames; ++i) emu->run_display_frame(clock += 16'666'667);
+    if (a.far_ms > 0 || a.loss > 0) link = std::make_unique<FarLink>(std::move(link), a.far_ms, a.loss);
+    emu.start_online(*a.online, 0x6B68656C, std::move(link));
 
+    Fingers fingers(*a.online == khel::OnlineRole::Host);
+    const auto frame_time = std::chrono::nanoseconds(static_cast<std::int64_t>(1e9 / a.fps));
+    auto next = Clock::now();
+    int played = 0, ticks = 0, still = 0, longest_still = 0;
+    while (played < a.frames) {
+        std::this_thread::sleep_until(next += frame_time);
+        const auto before = emu.stats().frames_emulated;
+        emu.input().set(0, fingers.press(played));
+        emu.run_display_frame(std::chrono::duration_cast<std::chrono::nanoseconds>(next.time_since_epoch()).count());
+        const auto status = *emu.online_status();
+        if (status.phase == khel::OnlinePhase::Ended) break;
+        if (status.phase != khel::OnlinePhase::Playing) continue;
+        const auto ran = static_cast<int>(emu.stats().frames_emulated - before);
+        played += ran;
+        ++ticks;
+        still = ran > 0 ? 0 : still + 1;
+        longest_still = std::max(longest_still, still);
+    }
+    const auto s = *emu.online_status();
+    std::printf("online: %s (%d), %d frames in %d TV frames, round trip %.0f ms, delay %d frames, "
+                "%llu waits (longest %d frames), %llu checks, %llu repairs\n",
+                name(s.phase), static_cast<int>(s.end), played, ticks, static_cast<double>(s.round_trip_ms),
+                s.delay_frames, static_cast<unsigned long long>(s.waits), longest_still,
+                static_cast<unsigned long long>(s.checks), static_cast<unsigned long long>(s.repairs));
+    return played >= a.frames;
+}
+
+bool save_picture(const khel::Emulator& emu, const std::string& path) {
     bool saved = false;
-    emu->with_frame([&](const khel::FrameView& f) {
+    emu.with_frame([&](const khel::FrameView& f) {
         if (!f.data) return;
-        std::ofstream out(out_path, std::ios::binary);
+        std::ofstream out(path, std::ios::binary);
         out << "P6\n" << f.width << ' ' << f.height << "\n255\n";
         for (unsigned y = 0; y < f.height; ++y) {
             for (unsigned x = 0; x < f.width; ++x) {
@@ -65,9 +220,48 @@ int main(int argc, char** argv) {
         }
         saved = true;
     });
+    return saved;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    const auto arguments = read_arguments(argc, argv);
+    if (!arguments) {
+        std::fprintf(stderr, "usage: %s <core> <game> [frames=600] [out.ppm] [--host port | --join address port]\n",
+                     argv[0]);
+        return 2;
+    }
+    // Two players on one PC mustn't share their saves.
+    const bool guest = arguments->online == khel::OnlineRole::Guest;
+    const auto base = std::filesystem::temp_directory_path() / (guest ? "khel_runner_guest" : "khel_runner");
+
+    khel::EmulatorConfig config;
+    config.core_path = arguments->core;
+    config.game_path = arguments->game;
+    config.system_dir = (base / "system").string();
+    config.save_dir = (base / "saves").string();
+    config.cache_dir = (base / "cache").string();
+    config.display_fps = arguments->fps;
+
+    std::string error;
+    auto emu = khel::Emulator::open(config, error);
+    if (!emu) {
+        std::fprintf(stderr, "error: %s\n", error.c_str());
+        return 1;
+    }
+    bool good = true;
+    if (arguments->online) {
+        good = play_online(*emu, *arguments);
+    } else {
+        std::int64_t clock = 0;
+        for (int i = 0; i < arguments->frames; ++i) emu->run_display_frame(clock += 16'666'667);
+    }
+
+    const bool saved = save_picture(*emu, arguments->picture);
     const auto s = emu->stats();
     std::printf("%s %s: %llu frames, last frame took %.2f ms, %s\n", emu->core_info().name.c_str(),
                 emu->core_info().version.c_str(), static_cast<unsigned long long>(s.frames_emulated),
-                s.last_frame_ms, saved ? ("saved " + out_path).c_str() : "no picture");
-    return 0;
+                static_cast<double>(s.last_frame_ms), saved ? ("saved " + arguments->picture).c_str() : "no picture");
+    return good ? 0 : 1;
 }

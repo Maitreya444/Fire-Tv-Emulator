@@ -10,7 +10,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
-import com.khel.app.input.BluetoothWaker
+import com.khel.app.R
 import com.khel.app.input.ControllerMapper
 import com.khel.app.input.PlayerSlots
 import kotlin.math.sqrt
@@ -42,21 +42,19 @@ class ControllerTestActivity : Activity() {
     }
 
     private val stats = LinkedHashMap<Int, Stats>()
-    private lateinit var bluetoothWaker: BluetoothWaker
     private lateinit var flash: View
     private lateinit var text: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        bluetoothWaker = BluetoothWaker(this)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(Color.rgb(10, 18, 14))
+            setBackgroundColor(getColor(R.color.khel_bg))
             setPadding(64, 64, 64, 64)
         }
         flash = View(this).apply { setBackgroundColor(Color.DKGRAY) }
         text = TextView(this).apply {
-            setTextColor(Color.rgb(233, 255, 244))
+            setTextColor(getColor(R.color.khel_text))
             textSize = 22f
             gravity = Gravity.TOP
             setPadding(64, 0, 0, 0)
@@ -65,17 +63,6 @@ class ControllerTestActivity : Activity() {
         root.addView(flash, LinearLayout.LayoutParams(480, 480))
         root.addView(text, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
         setContentView(root)
-    }
-
-    // As in a game, so the numbers here are the ones that count.
-    override fun onResume() {
-        super.onResume()
-        bluetoothWaker.start()
-    }
-
-    override fun onPause() {
-        bluetoothWaker.stop()
-        super.onPause()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {

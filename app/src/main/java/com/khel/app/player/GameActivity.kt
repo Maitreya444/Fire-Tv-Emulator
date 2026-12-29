@@ -17,9 +17,9 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
 import com.khel.app.NativeEngine
+import com.khel.app.R
 import com.khel.app.data.Console
 import com.khel.app.data.GameRepository
-import com.khel.app.input.BluetoothWaker
 import com.khel.app.input.ControllerMapper
 import com.khel.app.input.PlayerSlots
 import com.khel.app.input.RetroPad
@@ -46,7 +46,6 @@ class GameActivity : Activity(), InputManager.InputDeviceListener {
     private lateinit var settings: Settings
     private lateinit var mapper: ControllerMapper
     private val players = PlayerSlots()
-    private lateinit var bluetoothWaker: BluetoothWaker
     private lateinit var glView: GLSurfaceView
     private lateinit var console: Console
     private lateinit var crc: String
@@ -74,7 +73,6 @@ class GameActivity : Activity(), InputManager.InputDeviceListener {
         repo = GameRepository(this)
         settings = Settings(this)
         mapper = ControllerMapper(this)
-        bluetoothWaker = BluetoothWaker(this)
 
         val path = intent.getStringExtra(EXTRA_PATH) ?: return finish()
         console = Console.fromKey(intent.getStringExtra(EXTRA_CONSOLE) ?: "") ?: return finish()
@@ -130,13 +128,11 @@ class GameActivity : Activity(), InputManager.InputDeviceListener {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
         Choreographer.getInstance().postFrameCallback(vsync)
         NativeEngine.startAudio(handle)
-        bluetoothWaker.start()
         if (menu == null) NativeEngine.setPaused(handle, false)
     }
 
     override fun onPause() {
         if (handle != 0L) {
-            bluetoothWaker.stop()
             Choreographer.getInstance().removeFrameCallback(vsync)
             NativeEngine.setPaused(handle, true)  // also writes an auto save
             NativeEngine.stopAudio(handle)
@@ -335,7 +331,7 @@ class GameActivity : Activity(), InputManager.InputDeviceListener {
     @Suppress("UNUSED_PARAMETER")
     private fun coreOptions(console: Console): Array<String> = emptyArray()
 
-    private fun dialog() = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+    private fun dialog() = AlertDialog.Builder(this, R.style.Theme_Khel_Dialog)
 
     /** Lets a controller's A (confirm) and B (back) buttons work in dialogs. */
     private fun gamepadFriendly(d: AlertDialog) {

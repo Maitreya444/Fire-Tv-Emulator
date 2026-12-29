@@ -127,8 +127,8 @@ class OnlineScreen(context: Context, attrs: AttributeSet?) : LinearLayout(contex
     }
 
     private companion object {
-        /** The ones the server uses: none that look like another one. */
-        const val LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ3456789"
+        /** All of them, also the few the server never puts into a code: a keypad with gaps looks broken. */
+        const val LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890"
         const val CODE_LENGTH = 4
     }
 }

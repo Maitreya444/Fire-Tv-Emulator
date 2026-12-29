@@ -8,7 +8,7 @@
 
 namespace khel {
 
-enum class Console : std::uint8_t { Unknown = 0, Nes, Snes, GameBoy, MegaDrive };
+enum class Console : std::uint8_t { Unknown = 0, Nes, Snes, GameBoy, MegaDrive, MasterSystem, GameGear };
 
 struct ConsoleInfo {
     Console id;

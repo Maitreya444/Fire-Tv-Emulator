@@ -43,6 +43,8 @@ TEST(falls_back_to_extension) {
     CHECK(detect_console("sfc", nullptr, 0) == Console::Snes);
     CHECK(detect_console("gbc", nullptr, 0) == Console::GameBoy);
     CHECK(detect_console("gen", nullptr, 0) == Console::MegaDrive);
+    CHECK(detect_console("sms", nullptr, 0) == Console::MasterSystem);
+    CHECK(detect_console("gg", nullptr, 0) == Console::GameGear);
     CHECK(detect_console("txt", nullptr, 0) == Console::Unknown);
 }
 

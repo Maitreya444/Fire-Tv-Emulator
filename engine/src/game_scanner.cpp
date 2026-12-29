@@ -5,6 +5,7 @@
 #include "khel/save_store.h"
 
 #include <algorithm>
+#include <cctype>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -70,16 +71,46 @@ std::string find_cover(const fs::path& game) {
     return {};
 }
 
+// Game collections write "The Knight's Tale - Part 2" as "Knight's Tale, The - Part 2".
+std::string article_first(const std::string& title) {
+    for (const std::string article : {"The", "An", "A"}) {
+        const std::string moved = ", " + article;
+        const auto at = title.find(moved);
+        if (at == std::string::npos || at == 0) continue;
+        const std::string rest = title.substr(at + moved.size());
+        if (rest.empty() || rest.rfind(" - ", 0) == 0 || rest.rfind(" ~ ", 0) == 0)
+            return article + " " + title.substr(0, at) + rest;
+    }
+    return title;
+}
+
+// What to sort by: no leading article, and "a" equal to "A".
+std::string sort_key(const std::string& title) {
+    std::string key = title;
+    for (const std::string article : {"The ", "An ", "A "}) {
+        if (key.rfind(article, 0) == 0) {
+            key.erase(0, article.size());
+            break;
+        }
+    }
+    std::transform(key.begin(), key.end(), key.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return key;
+}
+
 }  // namespace
 
 std::string clean_title(const std::string& filename) {
-    std::string stem = fs::path(filename).stem().string();
+    const std::string stem = fs::path(filename).stem().string();
+    // "Tin_Knight" uses _ for spaces. "Knight_s Tale" has spaces, so there it stands for
+    // the apostrophe that the file name wasn't allowed to have.
+    const char underscore = stem.find(' ') == std::string::npos ? ' ' : '\'';
     std::string out;
     int depth = 0;
     for (char c : stem) {
         if (c == '(' || c == '[') ++depth;
         else if ((c == ')' || c == ']') && depth > 0) --depth;
-        else if (depth == 0) out += (c == '_' ? ' ' : c);
+        else if (depth == 0) out += (c == '_' ? underscore : c);
     }
     // collapse spaces left behind by removed tags
     std::string tidy;
@@ -88,7 +119,7 @@ std::string clean_title(const std::string& filename) {
         tidy += c;
     }
     while (!tidy.empty() && tidy.back() == ' ') tidy.pop_back();
-    return tidy.empty() ? stem : tidy;
+    return tidy.empty() ? stem : article_first(tidy);
 }
 
 std::vector<GameEntry> scan_games(const std::vector<std::string>& roots, const std::string& cache_path) {
@@ -138,7 +169,9 @@ std::vector<GameEntry> scan_games(const std::vector<std::string>& roots, const s
             games.push_back(std::move(g));
         }
     }
-    std::sort(games.begin(), games.end(), [](const GameEntry& a, const GameEntry& b) { return a.title < b.title; });
+    std::stable_sort(games.begin(), games.end(), [](const GameEntry& a, const GameEntry& b) {
+        return sort_key(a.title) < sort_key(b.title);
+    });
     write_cache(cache_path, games);
     return games;
 }

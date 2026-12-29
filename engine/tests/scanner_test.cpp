@@ -14,6 +14,19 @@ TEST(clean_title_removes_tags) {
     CHECK(clean_title("(Prototype).nes") == "(Prototype)");  // nothing left: keep the name
 }
 
+TEST(clean_title_restores_apostrophes) {
+    CHECK(clean_title("Knight_s Tale (USA).sfc") == "Knight's Tale");
+    CHECK(clean_title("Racer _95.sfc") == "Racer '95");
+    CHECK(clean_title("Moon_Courier_2.nes") == "Moon Courier 2");  // here _ means a space
+}
+
+TEST(clean_title_moves_the_article_to_the_front) {
+    CHECK(clean_title("Tin Knight, The (USA).nes") == "The Tin Knight");
+    CHECK(clean_title("Tin Knight, The - Second Quest (USA).nes") == "The Tin Knight - Second Quest");
+    CHECK(clean_title("Dark Night, A.nes") == "A Dark Night");
+    CHECK(clean_title("Red, Blue, Theatre.nes") == "Red, Blue, Theatre");
+}
+
 TEST(scanner_finds_identifies_and_dedupes) {
     TempDir dir;
     const auto nes = khel::test::fake_nes_rom();
@@ -40,6 +53,20 @@ TEST(scanner_finds_identifies_and_dedupes) {
     const auto again = scan_games({dir / "Games"}, dir / "cache.tsv");
     CHECK_EQ(again.size(), std::size_t{2});
     CHECK(again[1].crc == games[1].crc);
+}
+
+TEST(scanner_sorts_without_the_article) {
+    TempDir dir;
+    auto rom = khel::test::fake_nes_rom();
+    for (const char* name : {"Zebra.nes", "Moon, The.nes", "apple.nes"}) {
+        rom.back() ^= static_cast<std::uint8_t>(name[0]);  // three different games
+        khel::test::write_bytes(dir / (std::string("Games/") + name), rom);
+    }
+    const auto games = scan_games({dir / "Games"}, "");
+    CHECK_EQ(games.size(), std::size_t{3});
+    CHECK(games[0].title == "apple");
+    CHECK(games[1].title == "The Moon");
+    CHECK(games[2].title == "Zebra");
 }
 
 TEST(scanner_finds_covers_in_images_folder) {

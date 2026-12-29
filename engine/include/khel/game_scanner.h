@@ -24,10 +24,12 @@ struct GameEntry {
 };
 
 // Scans `roots` and their subfolders. Duplicates (same CRC) appear once.
+// Sorted by title; "The Knight's Tale" comes under K.
 // `cache_path` may be empty to disable caching.
 std::vector<GameEntry> scan_games(const std::vector<std::string>& roots, const std::string& cache_path);
 
 // "Moon Courier (USA) [!].nes" -> "Moon Courier"
+// "Knight_s Tale, The - Part 2.sfc" -> "The Knight's Tale - Part 2"
 std::string clean_title(const std::string& filename);
 
 }  // namespace khel

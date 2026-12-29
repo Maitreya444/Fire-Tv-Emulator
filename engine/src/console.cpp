@@ -13,6 +13,8 @@ constexpr ConsoleInfo kConsoles[] = {
     {Console::Snes, "snes", "SNES", "snes9x2010"},
     {Console::GameBoy, "gb", "Game Boy", "gambatte"},
     {Console::MegaDrive, "md", "Mega Drive", "genesis_plus_gx"},
+    {Console::MasterSystem, "sms", "Master System", "genesis_plus_gx"},
+    {Console::GameGear, "gg", "Game Gear", "genesis_plus_gx"},
 };
 
 bool has_ines_header(const std::uint8_t* d, std::size_t n) {
@@ -74,8 +76,8 @@ std::string lower_extension(std::string_view filename) {
 }
 
 bool is_game_extension(std::string_view ext) noexcept {
-    static constexpr std::string_view kExts[] = {"nes", "unf", "sfc", "smc", "gb",
-                                                 "gbc", "md",  "gen", "bin", "zip"};
+    static constexpr std::string_view kExts[] = {"nes", "unf", "sfc", "smc", "gb",  "gbc",
+                                                 "md",  "gen", "sms", "gg",  "bin", "zip"};
     return std::find(std::begin(kExts), std::end(kExts), ext) != std::end(kExts);
 }
 
@@ -89,6 +91,8 @@ Console detect_console(std::string_view ext, const std::uint8_t* d, std::size_t 
     if (ext == "gb" || ext == "gbc") return Console::GameBoy;
     if (ext == "md" || ext == "gen") return Console::MegaDrive;
     if (ext == "sfc" || ext == "smc") return Console::Snes;
+    if (ext == "sms") return Console::MasterSystem;
+    if (ext == "gg") return Console::GameGear;
     if (d && has_snes_header(d, n)) return Console::Snes;  // e.g. a .bin SNES dump
     return Console::Unknown;
 }

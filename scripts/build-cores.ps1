@@ -1,9 +1,8 @@
 # build-cores.ps1 — builds the emulator cores with the Android NDK and copies
 # them into the app as app/src/main/jniLibs/<abi>/lib<name>_libretro.so.
 #
-# First add the cores (once), from the repository root:
-#   git submodule add https://github.com/libretro/libretro-fceumm cores/fceumm
-#   (see cores/README.md for all four)
+# First get the cores (once), from the repository root:
+#   git submodule update --init
 #
 # Then run, in PowerShell from the repository root:
 #   .\scripts\build-cores.ps1                  # every core found in cores/

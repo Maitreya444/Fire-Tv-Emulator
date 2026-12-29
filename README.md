@@ -1,108 +1,197 @@
-# Khel — retro games for Fire TV
+# Khel
 
-A simple, low-latency retro game app for Fire TV Stick: NES, SNES, Game Boy,
-Mega Drive, Master System and Game Gear, 2-player local multiplayer, games loaded from the stick's storage.
-"Khel" is a working name.
+Play old games on your Fire TV Stick, with real controllers, alone or with a friend.
 
-The design lives in the Claude project as `retro-app-spec.md`;
-[docs/architecture.md](docs/architecture.md) explains the code.
+"Khel" means "game" in Hindi.
 
-## Status
+![The Home screen, with rows of games](docs/screenshots/home.jpg)
 
-**The app runs on a Fire TV Stick (3rd gen, Fire OS 7)**, with a library like a video app's:
-rows for the games you are playing, each console, games for two, and each genre.
+## What it can do
 
-| Part | State |
-|---|---|
-| Engine (C++): core loading, game loop, 2-player input, audio, run-ahead, saves, scanner, zip | Done. 76 tests pass, also under ThreadSanitizer and AddressSanitizer |
-| OpenGL ES renderer, 4 screen sizes, crisp/smooth | Done. Shaders tested on a software GPU |
-| Oboe audio, JNI bridge | Working on the stick |
-| Kotlin: game screen, pause menu, controllers, settings, controller test | Working on the stick |
-| Emulator cores | All four built with `scripts/build-cores` (below). NES played on the stick; the others only checked on a PC so far |
-| Library screen: consoles, genres, continue playing | Working on the stick |
-| Wi-Fi upload page | Next milestone |
+- **Play games from 6 consoles:** NES, SNES, Game Boy (and Color), Mega Drive, Master System and Game Gear.
+- **Find games easily.** There are rows for each console, each type of game (platform, shooter,
+  racing and more) and games for two players.
+- **Continue where you stopped.** The app saves your game when you leave.
+- **Play with two controllers.** Bluetooth controllers work.
+- **React fast.** The app is made so the game answers quickly when you press a button.
 
-## Getting it running
+| Pick a type of game | Continue your game | Menu inside a game |
+|---|---|---|
+| ![The Genres screen](docs/screenshots/genres.jpg) | ![Continue or start again](docs/screenshots/continue.jpg) | ![The pause menu](docs/screenshots/game-menu.jpg) |
 
-### 1. Get the emulator cores
+**There are no games in this project.** You add your own. Please use only games you are allowed to use.
 
-They are git submodules:
+## What you need
+
+- A Fire TV Stick with Fire OS 6 or newer. We tested on a Fire TV Stick (3rd gen) with Fire OS 7.
+  Sticks with Vega OS can't run it.
+- A Windows, Mac or Linux computer on the same Wi-Fi as the stick.
+- A game controller. The Fire TV remote can open games, but you need a controller to play them.
+
+## How to install
+
+There is no ready-made app file to download yet, so you build the app on your computer.
+You do steps 1 to 4 only once.
+
+### Step 1: Install the tools
+
+1. Install [Git](https://git-scm.com/downloads).
+2. Install [Android Studio](https://developer.android.com/studio).
+3. Open Android Studio. Go to **More Actions → SDK Manager → SDK Tools**.
+4. Tick **NDK (Side by side)** and **CMake**. Press **Apply**.
+
+We used NDK 27.0.12077973 and CMake 3.22.1. If a newer version gives errors, tick
+**Show Package Details** and choose these.
+
+### Step 2: Get the code
+
+Open PowerShell (on Mac or Linux: Terminal) and type:
 
 ```powershell
-git submodule update --init
+git clone --recurse-submodules --shallow-submodules https://github.com/Maitreya444/Fire-Tv-Emulator.git
+cd Fire-Tv-Emulator
 ```
 
-### 2. Build them for the Fire TV
+Now open the `Fire-Tv-Emulator` folder in Android Studio. Wait until it has finished loading.
 
-Install Android Studio, then SDK Manager → SDK Tools → **NDK (Side by side)** and **CMake**.
-In PowerShell, from this folder:
+### Step 3: Build the emulators
+
+An emulator is the part that acts like the old console. In PowerShell, inside the
+`Fire-Tv-Emulator` folder, type:
 
 ```powershell
-.\scripts\build-cores.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\build-cores.ps1
 ```
 
-This puts `lib<core>_libretro.so` files in `app/src/main/jniLibs/`.
-For just one: `.\scripts\build-cores.ps1 -Cores fceumm`.
+On Mac or Linux, type `./scripts/build-cores.sh` instead.
 
-### 3. Install on the stick
+This takes a few minutes. It is done when you can type again and there is no error.
 
-1. On the stick: Settings → My Fire TV → About → click the stick's name 7 times,
-   then Developer options → turn on **ADB debugging** and **Apps from unknown sources**.
-2. Find the stick's IP: Settings → My Fire TV → About → Network.
-3. On your PC: `adb connect <stick-ip>:5555` and accept the prompt on the TV.
-4. Open this folder in Android Studio, pick the stick as the device, press Run.
+### Step 4: Connect to the stick
 
-### 4. Add games
+On the TV:
+
+1. Go to **Settings → My Fire TV → About**.
+2. Press the middle button on your stick's name **7 times**. This opens a hidden menu.
+3. Go back one step and open **Developer options**. Turn on **ADB debugging**.
+4. Go to **About → Network** and write down the **IP address**. It looks like `192.168.1.20`.
+
+On the computer, in PowerShell (use your own IP address):
+
+```powershell
+$env:Path += ";$env:LOCALAPPDATA\Android\Sdk\platform-tools"
+adb connect 192.168.1.20:5555
+```
+
+The TV asks if this is OK. Choose **Allow**.
+
+> If it says `adb` is not found, look in **Android Studio → SDK Manager** for the "Android SDK Location".
+> `adb` is in the `platform-tools` folder there.
+
+### Step 5: Put the app on the stick
+
+In Android Studio, pick your Fire TV Stick in the list at the top, then press the green **Run** button.
+The app opens on your TV. If it asks to use your files, choose **Allow**. It needs this to find your games.
+
+### Step 6: Add your games
+
+On the computer, in PowerShell (use your own games folder):
 
 ```powershell
 adb shell mkdir -p /sdcard/Khel/Games
-adb push "C:\path\to\your\games\." /sdcard/Khel/Games/
+adb push "C:\MyGames\." /sdcard/Khel/Games/
 ```
 
-Folders inside `Games/` are fine, for example one per console.
+Then, in the app on the TV, go to **Settings → Look for new games**.
 
-For pictures, put a `.png` or `.jpg` with the same name as the game next to it or in an
-`images/` folder beside it. Without one, the library shows your last auto save.
+- **Files that work:** `.nes` `.sfc` `.smc` `.gb` `.gbc` `.md` `.gen` `.bin` `.sms` `.gg`, and `.zip` files
+  with one of these inside.
+- **Folders are fine.** For example, make one folder for each console.
+- **Want pictures?** Put a `.png` or `.jpg` with the same name as the game into a folder called `images`,
+  next to the game.
+- **Game names matter.** The app uses the file name to find the year and type of the game.
+  Names like `Contra (USA).zip` work best.
+- **On sticks with Android 11 or newer,** use `/sdcard/Android/data/com.khel.app/files/Games/` instead.
 
-The app looks for new games when it starts, or with **Settings → Look for new games**.
-Supported: `.nes .sfc .smc .gb .gbc .md .gen .bin .sms .gg .zip`.
+## How to play
 
-Genre, year and number of players come from a list inside the app, found by the game's file name.
-Names like `Contra (USA).zip` work best. Unknown games are under **Genres → More games**.
-On Android 11+ sticks use `/sdcard/Android/data/com.khel.app/files/Games/` instead.
+| To do this | Press this |
+|---|---|
+| Move around | Arrows on the controller or the remote |
+| Open a game | A or START (on the remote: the middle button) |
+| Open Settings | MENU on the remote |
+| Open the menu inside a game | START + SELECT together, or HOME on the controller, or BACK |
+| Leave a game | Open the menu, then choose **Quit** |
 
-### Playing
+**Two players:** the first controller that presses a button is Player 1. The next one is Player 2.
+You can swap them in the menu.
 
-- **Library:** up and down between rows, left and right between games, A or START to choose.
-  MENU opens Settings. Back goes up to the tabs, then Home, then leaves the app.
-- First controller to press a button is Player 1, the next is Player 2.
-- **Pause menu:** Home/Mode button, Back, or START + SELECT together.
-  Save (4 slots), load, screen size, run-ahead, swap players, restart, quit.
-- Leaving the game, pressing Home or a controller disconnecting all auto-save.
-- **Controller test** (in Settings) shows report rate and jitter, and flashes a
-  square for slow-motion lag measurements.
-- Logs: `adb logcat -s khel`
+## How the app is built
 
-## Engine tests on your PC
+Think of the app as four parts that work together:
 
-WSL (Ubuntu) has ThreadSanitizer, so it's the best place:
-
-```bash
-sudo apt install build-essential cmake zlib1g-dev
-cd "/mnt/f/Maitreya Works/Fire Tv Emulator"
-cmake -S engine -B build/engine && cmake --build build/engine -j && ./build/engine/engine_tests
-cmake -S engine -B build/tsan -DKHEL_SANITIZE=thread && cmake --build build/tsan -j && ./build/tsan/engine_tests
+```mermaid
+flowchart TD
+    pad["🎮 Your controller"] --> app
+    files["📁 Your games"] --> app
+    subgraph khel["The Khel app"]
+        app["1. The screens (Kotlin)<br/>game library, menus, controllers"]
+        app --> bridge["2. The bridge (JNI)<br/>the only door between the two sides"]
+        bridge --> engine["3. The engine (C++)<br/>runs the game, about 60 pictures a second"]
+        engine --> core["4. The emulators<br/>act like the old consoles"]
+    end
+    engine --> tv["📺 Picture on the TV"]
+    engine --> sound["🔊 Sound"]
+    engine --> saves["💾 Saved games"]
 ```
 
-`build/engine/desktop_runner <core.so> <game> [frames] [out.ppm]` runs a real
-core (built for Linux with `make` in its folder) and saves a screenshot.
+1. **The screens** are what you see: the library, the menus and Settings. This part also listens to the controllers.
+2. **The bridge** carries messages between the screens and the engine. All messages use this one door,
+   so problems are easy to find.
+3. **The engine** is the heart. It starts a game, runs it at the right speed, and sends out picture and sound.
+   It knows nothing about Android, so we can test it on a normal computer.
+4. **The emulators** act like the old consoles. Other people made them, and we use them without changes:
 
-The library's own logic (rows, genres, titles) has tests too: `.\gradlew testDebugUnitTest`.
+| Console | Emulator |
+|---|---|
+| NES | [FCEUmm](https://github.com/libretro/libretro-fceumm) |
+| SNES | [Snes9x 2010](https://github.com/libretro/snes9x2010) |
+| Game Boy, Game Boy Color | [Gambatte](https://github.com/libretro/gambatte-libretro) |
+| Mega Drive, Master System, Game Gear | [Genesis Plus GX](https://github.com/libretro/Genesis-Plus-GX) |
 
-## Rules we follow
+**What happens when you press a button?**
 
-- No raw `new`/`delete` outside the JNI handle; ownership through RAII and `std::unique_ptr`.
-- Warnings on (`-Wall -Wextra -Wconversion`), tests under AddressSanitizer and ThreadSanitizer.
-- `engine/` never includes Android headers.
-- Only `NativeEngine.kt` and `jni_bridge.cpp` cross between Kotlin and C++.
-- The audio callback never allocates, locks or touches files.
+1. The controller sends the button to the stick.
+2. The app works out which player pressed it, and tells the engine.
+3. The emulator uses it for the very next picture of the game.
+4. The TV shows that picture.
+
+**Where is everything?**
+
+| Folder | What is in it |
+|---|---|
+| `app/` | The Android app: the screens and the bridge |
+| `engine/` | The engine and its tests |
+| `cores/` | The emulators |
+| `scripts/` | Helpers, for example to build the emulators |
+| `docs/` | More about how it works, and the pictures on this page |
+
+Do you write code? [docs/architecture.md](docs/architecture.md) has all the details, and how to run the tests.
+
+## What works now
+
+| Part | How it is going |
+|---|---|
+| Game library, saves, two controllers | Works on a real Fire TV Stick |
+| NES, SNES, Game Boy, Mega Drive and Master System games | Work on a real Fire TV Stick |
+| Game Gear games | Work in our tests on a computer. Not tried on a real stick yet |
+| Sending games to the stick from a web page | Not made yet |
+
+## Thank you
+
+- The people who make the emulators above, and [libretro](https://www.libretro.com/).
+- The year and type of each game come from
+  [libretro-database](https://github.com/libretro/libretro-database) (licence: CC BY-SA 4.0).
+
+**Please don't sell this app.** The makers of Genesis Plus GX and Snes9x don't allow that.
+The games in the pictures belong to their owners.

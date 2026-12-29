@@ -23,6 +23,9 @@ captures/
 *.gbc
 *.gen
 *.bin
+*.sms
+*.gg
+*.7z
 *.zip
 !app/src/main/assets/games/**
 !engine/tests/fixtures/**

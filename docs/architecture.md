@@ -55,6 +55,9 @@ khel/
    Pinning keeps save states compatible. One core is loaded at a time
    (libretro callbacks have no user-data pointer).
 4. **Your games stay out of Git.**
+5. **No raw `new`/`delete`** outside the JNI handle; ownership through RAII and `std::unique_ptr`.
+6. **The audio callback never allocates, locks or touches files.**
+7. **Warnings stay on** (`-Wall -Wextra -Wconversion`), and tests also run under AddressSanitizer and ThreadSanitizer.
 
 ## Library
 
@@ -125,21 +128,55 @@ sleep seven seconds after it was last used. The controller then sends only every
 every 5 ms, and pressing buttons doesn't wake it. `BluetoothWaker` prevents that:
 
 - It wakes the link by opening a new channel to the controller.
-- Every 3 seconds it asks the controller a tiny question through `HidService`, over the channel that
+- Then, every 3 seconds, it asks the controller a tiny question through `HidService`, over the channel that
   is already there. Each one starts Android's seven seconds again, so the link doesn't fall asleep.
   A question can't wake a sleeping link.
 - `HidService` calls an Android service by number. It works on Android 9 only, and checks the numbers
   first. Elsewhere the waker opens a new channel every 7.3 seconds, which keeps the link quick about
   90% of the time (measured with the Ares).
 
-Bluetooth LE controllers don't need it.
+Measured on the stick with the Ares on 2026-12-29, while games were played: it never fell asleep in
+more than 7 minutes of recording. Bluetooth LE controllers don't need any of this.
 
 ## Saves
 
 Named by the game's CRC32, in the app's private `files/saves/`:
 `<crc>.srm`, `<crc>.auto.state` (+ `.bak`), `<crc>.slot1..4.state`, matching `.bmp` screenshots.
 Each state file: `KHELSAV1` header (core name and version, size, checksum) + zlib data.
-Every write goes to `.tmp` and is renamed into place, so a power cut can't corrupt it.
+Every write goes to `.tmp`, is flushed to the storage and renamed into place, so a power cut can't corrupt it.
+
+## Tests
+
+The engine's tests run on a PC. Linux (or WSL on Windows) is best, because it has ThreadSanitizer.
+From the repository root:
+
+```bash
+sudo apt install build-essential cmake zlib1g-dev
+cmake -S engine -B build/engine && cmake --build build/engine -j && ./build/engine/engine_tests
+cmake -S engine -B build/tsan -DKHEL_SANITIZE=thread && cmake --build build/tsan -j && ./build/tsan/engine_tests
+```
+
+`build/engine/desktop_runner <core.so> <game> [frames] [out.ppm]` runs a real core (built for Linux
+with `make` in its folder) and saves a screenshot.
+
+The library's own logic (rows, genres, titles): `.\gradlew testDebugUnitTest`.
+
+On the stick: `adb logcat -s khel` shows the log. **Settings → Controller test** shows how often a
+controller reports, and flashes a square for slow-motion lag measurements.
+
+## Speed on the stick
+
+Measured on a Fire TV Stick (3rd gen) on 2026-12-29, one game for each. There are 16.7 ms for each
+picture. The time is the processor time of the game thread: emulating, drawing and handing over.
+
+| Console | Game | Time for each picture | Pictures left out |
+|---|---|---|---|
+| Mega Drive | Bubsy | 9.4 ms | 53 a minute |
+| SNES | Breath of Fire II | 8.9 ms | 36 a minute |
+| Master System | Bubble Bobble | 4.8 ms | 4 a minute |
+| Game Boy | Bomberman Quest | 3.7 ms | 2 a minute |
+
+The measuring itself slowed the stick down. Without it, an SNES game left out about 10 a minute.
 
 ## Known gaps
 
@@ -149,5 +186,5 @@ Every write goes to `.tmp` and is renamed into place, so a power cut can't corru
 - Per-controller remap UI is still to do.
 - `BluetoothWaker` does nothing on Android 12 and newer. On versions other than 9 it also does nothing
   when only one of two paired controllers with the same name is connected.
-- Not measured on the stick yet: how well the 3-second questions keep the Ares awake, and the speed of
-  the SNES, Mega Drive and Game Boy cores. On a PC, SNES needs about twice the time of NES.
+- Heavy games sometimes leave out a picture (see the table above). Fewer would be better.
+- Game Gear was not tried on the stick yet. It uses the same core as Master System.

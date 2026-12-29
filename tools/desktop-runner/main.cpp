@@ -12,11 +12,17 @@
 //   desktop_runner <core.so> <game> [frames] [out.ppm] --host 5600
 //   desktop_runner <core.so> <game> [frames] [out.ppm] --join 192.168.1.20 5600
 //
+// Or against a TV anywhere, through the room server: see friend.sh. Then the descriptions of
+// ice_link.h travel as files, host.txt and guest.txt in this folder:
+//   desktop_runner <core.so> <game> [frames] [out.ppm] --invite <folder> --key <hex> --stun <host> <port>
+//   desktop_runner <core.so> <game> [frames] [out.ppm] --accept <folder> --key <hex> --stun <host> <port>
+//
 //   --far <ms>    pretend that packets need this much longer to get here
 //   --loss <%>    ... and that this many get lost
 //   --fps <n>     the speed of this "TV", 60 if not given
 
 #include "khel/emulator.h"
+#include "khel/ice_link.h"
 #include "khel/libretro_ext.h"
 #include "khel/log.h"
 #include "khel/udp_link.h"
@@ -45,6 +51,9 @@ struct Arguments {
     std::optional<khel::OnlineRole> online;
     std::string address;
     std::uint16_t port = 0;
+    std::string folder;  // set: meet the other player through files in it
+    std::uint64_t key = 0x6B68656C;
+    khel::IceServers servers;
     double far_ms = 0;
     double loss = 0;
     double fps = 60;
@@ -64,6 +73,14 @@ std::optional<Arguments> read_arguments(int argc, char** argv) {
             a.online = khel::OnlineRole::Guest;
             a.address = next();
             a.port = static_cast<std::uint16_t>(number());
+        } else if (arg == "--invite" || arg == "--accept") {
+            a.online = arg == "--invite" ? khel::OnlineRole::Host : khel::OnlineRole::Guest;
+            a.folder = next();
+        } else if (arg == "--key") {
+            a.key = std::strtoull(next().c_str(), nullptr, 16);
+        } else if (arg == "--stun") {
+            a.servers.stun_host = next();
+            a.servers.stun_port = static_cast<std::uint16_t>(number());
         } else if (arg == "--far") {
             a.far_ms = number();
         } else if (arg == "--loss") {
@@ -85,7 +102,7 @@ std::optional<Arguments> read_arguments(int argc, char** argv) {
 // Makes a nearby player seem far away.
 class FarLink final : public khel::NetLink {
 public:
-    FarLink(std::unique_ptr<khel::NetLink> near, double ms, double loss)
+    FarLink(std::shared_ptr<khel::NetLink> near, double ms, double loss)
         : near_(std::move(near)), delay_(static_cast<std::int64_t>(ms * 1000)), loss_(loss) {}
 
     void send(const std::uint8_t* data, std::size_t size) override { near_->send(data, size); }
@@ -109,7 +126,7 @@ private:
         Clock::time_point arrives;
         std::vector<std::uint8_t> bytes;
     };
-    std::unique_ptr<khel::NetLink> near_;
+    std::shared_ptr<khel::NetLink> near_;
     std::chrono::microseconds delay_;
     double loss_;
     std::mt19937 random_{std::random_device{}()};
@@ -155,18 +172,57 @@ const char* name(khel::OnlinePhase phase) {
     return "?";
 }
 
+// Waits up to ten minutes for a file that somebody else writes.
+std::string wait_for_file(const std::filesystem::path& path) {
+    for (int i = 0; i < 6000; ++i) {
+        if (std::filesystem::exists(path)) {
+            std::ifstream in(path, std::ios::binary);
+            return {std::istreambuf_iterator<char>(in), {}};
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    return {};
+}
+
+// Under another name first, so nobody reads half of it.
+void write_file(const std::filesystem::path& path, const std::string& text) {
+    std::filesystem::path unfinished = path;
+    unfinished += ".part";
+    std::ofstream(unfinished, std::ios::binary) << text;
+    std::filesystem::rename(unfinished, path);
+}
+
+std::shared_ptr<khel::NetLink> meet(const Arguments& a, std::string& error) {
+    const std::filesystem::path folder = a.folder;
+    const bool host = *a.online == khel::OnlineRole::Host;
+    auto link = khel::IceLink::open(a.servers, host ? "" : wait_for_file(folder / "host.txt"), error);
+    if (!link) return nullptr;
+    std::string mine;
+    while ((mine = link->description()).empty()) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    write_file(folder / (host ? "host.txt" : "guest.txt"), mine);
+    if (host && !link->connect(wait_for_file(folder / "guest.txt"))) {
+        error = "nobody came";
+        return nullptr;
+    }
+    return link;
+}
+
+std::shared_ptr<khel::NetLink> open_link(const Arguments& a, std::string& error) {
+    if (!a.folder.empty()) return meet(a, error);
+    if (*a.online == khel::OnlineRole::Host) return khel::UdpLink::host(a.port, error);
+    return khel::UdpLink::join(a.address, a.port, error);
+}
+
 // Plays in real time until `frames` have run online. False: it ended too early.
 bool play_online(khel::Emulator& emu, const Arguments& a) {
     std::string error;
-    std::unique_ptr<khel::NetLink> link = *a.online == khel::OnlineRole::Host
-                                              ? khel::UdpLink::host(a.port, error)
-                                              : khel::UdpLink::join(a.address, a.port, error);
+    std::shared_ptr<khel::NetLink> link = open_link(a, error);
     if (!link) {
         std::fprintf(stderr, "error: %s\n", error.c_str());
         return false;
     }
-    if (a.far_ms > 0 || a.loss > 0) link = std::make_unique<FarLink>(std::move(link), a.far_ms, a.loss);
-    emu.start_online(*a.online, 0x6B68656C, std::move(link));
+    if (a.far_ms > 0 || a.loss > 0) link = std::make_shared<FarLink>(std::move(link), a.far_ms, a.loss);
+    emu.start_online(*a.online, a.key, std::move(link));
 
     Fingers fingers(*a.online == khel::OnlineRole::Host);
     const auto frame_time = std::chrono::nanoseconds(static_cast<std::int64_t>(1e9 / a.fps));
@@ -260,8 +316,9 @@ int main(int argc, char** argv) {
 
     const bool saved = save_picture(*emu, arguments->picture);
     const auto s = emu->stats();
-    std::printf("%s %s: %llu frames, last frame took %.2f ms, %s\n", emu->core_info().name.c_str(),
-                emu->core_info().version.c_str(), static_cast<unsigned long long>(s.frames_emulated),
+    std::printf("%s %s, game %s: %llu frames, last frame took %.2f ms, %s\n", emu->core_info().name.c_str(),
+                emu->core_info().version.c_str(), emu->game_id().c_str(),
+                static_cast<unsigned long long>(s.frames_emulated),
                 static_cast<double>(s.last_frame_ms), saved ? ("saved " + arguments->picture).c_str() : "no picture");
     return good ? 0 : 1;
 }

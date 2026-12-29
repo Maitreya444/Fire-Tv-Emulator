@@ -10,6 +10,7 @@
 #include "khel/net_link.h"
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <deque>
 #include <memory>
@@ -43,7 +44,7 @@ public:
     IceLink(const IceLink&) = delete;
     IceLink& operator=(const IceLink&) = delete;
 
-    std::string description() const;  // empty until all addresses are known: up to a few seconds
+    std::string description() const;  // empty until it has what the other side needs: a few seconds at most
     bool connect(const std::string& their_description);
 
     void send(const std::uint8_t* data, std::size_t size) override;
@@ -55,7 +56,10 @@ private:
     void log_way();
 
     juice_agent* agent_ = nullptr;
-    std::atomic<bool> ready_{false};  // the description is complete
+    std::chrono::steady_clock::time_point opened_;
+    bool has_stun_ = false, has_relay_ = false;  // asked for
+    std::atomic<bool> stun_answered_{false}, relay_answered_{false};
+    std::atomic<bool> complete_{false};  // no more addresses will be found
     std::atomic<bool> connected_{false};
     std::atomic<bool> failed_{false};
     std::atomic<bool> logged_{false};

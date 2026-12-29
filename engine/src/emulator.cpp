@@ -140,7 +140,10 @@ void Emulator::grow_audio_cushion_after_gap() {
 void Emulator::run_display_frame(std::int64_t now_ns) {
     std::lock_guard<std::mutex> lock(mutex_);
     if (paused_) {
-        if (online_) online_->idle(now_ns, true);
+        if (online_) {
+            online_->idle(now_ns, true);
+            note_online_status();
+        }
         return;
     }
     if (av_dirty_) {
@@ -190,11 +193,13 @@ int Emulator::run_frames(int frames, std::int64_t now_ns) {
         if (online_ && !next_online_frame(now_ns)) break;
         emulate_frame(ran == frames - 1);
     }
-    if (online_) {
-        online_status_ = online_->status();
-        if (online_->ended() && !guest_) go_on_alone();
-    }
+    if (online_) note_online_status();
     return ran;
+}
+
+void Emulator::note_online_status() {
+    online_status_ = online_->status();
+    if (online_->ended() && !guest_) go_on_alone();
 }
 
 bool Emulator::next_online_frame(std::int64_t now_ns) {

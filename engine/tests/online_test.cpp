@@ -229,6 +229,42 @@ TEST(online_delay_grows_when_the_connection_gets_worse) {
     CHECK(game.same_buttons());
 }
 
+TEST(online_delay_shrinks_when_the_connection_gets_better) {
+    Game game;
+    game.net.delay_ms = 90;
+    game.run(20);
+    CHECK(game.host.status().delay_frames >= 6);
+    game.net.delay_ms = 10;
+    game.run(300);
+    CHECK(game.host.status().delay_frames <= 2);
+    CHECK_EQ(game.host.status().delay_frames, game.guest.status().delay_frames);
+    CHECK(game.host.status().waits + game.guest.status().waits <= 12);
+    CHECK(game.same_buttons());
+}
+
+TEST(online_trying_a_shorter_delay_is_rare_when_it_does_not_work) {
+    Game game;
+    game.net.delay_ms = 25;
+    game.net.loss = 0.08;  // needs more than the round trip alone
+    game.run(120);
+    const auto waits = game.host.status().waits + game.guest.status().waits;
+    game.run(600);
+    // At most one short trouble a minute.
+    CHECK(game.host.status().waits + game.guest.status().waits - waits <= 100);
+    CHECK(game.both_got_to(42'000));
+    CHECK(game.same_buttons());
+}
+
+TEST(online_a_slow_tv_does_not_make_the_delay_long) {
+    Game game;
+    game.net.delay_ms = 10;
+    game.guest.frame_time = 25 * kMs;  // 40 frames per second
+    game.run(60);
+    CHECK(game.host.status().delay_frames <= 5);
+    CHECK(game.both_got_to(2300));
+    CHECK(game.same_buttons());
+}
+
 TEST(online_two_tvs_of_different_speed) {
     Game game;
     game.net.delay_ms = 20;
@@ -541,10 +577,16 @@ TEST(online_emulator_as_host) {
     game.run(100);
     CHECK(game.emu->online_status()->phase == OnlinePhase::Playing);
 
-    // When the friend leaves, the host plays on, with both controllers and run-ahead again.
+    // When the friend leaves, the host knows it even while paused, and then plays on, with both
+    // controllers and run-ahead again.
+    game.emu->set_paused(true);
+    game.run(10);
+    CHECK(game.emu->online_status()->phase == OnlinePhase::Playing);
     game.friend_online.reset();
     game.run(10);
     CHECK(game.emu->online_status()->end == OnlineEnd::FriendLeft);
+    game.emu->set_paused(false);
+    game.run(10);
     const auto frames = game.emu->stats().frames_emulated;
     game.run(50);
     CHECK_EQ(game.emu->stats().frames_emulated, frames + 50);
@@ -694,6 +736,23 @@ TEST(online_ice_link_connects) {
     CHECK(IceLink::open({}, "nonsense", error) == nullptr);
     CHECK(!error.empty());
 }
+
+#ifndef _WIN32  // UdpLink
+TEST(online_ice_link_does_not_wait_long_for_a_server) {
+    std::string error;
+    const auto silent = UdpLink::host(0, error);
+    CHECK(silent != nullptr);
+    IceServers servers;
+    servers.stun_host = "127.0.0.1";
+    servers.stun_port = silent->port();
+    const auto start = std::chrono::steady_clock::now();
+    const auto link = IceLink::open(servers, "", error);
+    CHECK(link != nullptr);
+    CHECK(link->description().empty());
+    CHECK(!wait_for_description(*link).empty());
+    CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(8));
+}
+#endif
 
 TEST(online_ice_link_connects_through_a_relay) {
     juice_server_credentials_t who{};

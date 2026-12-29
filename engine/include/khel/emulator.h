@@ -139,6 +139,7 @@ private:
     FrameInput read_buttons() const noexcept;
     int run_frames(int frames, std::int64_t now_ns);  // returns how many really ran
     bool next_online_frame(std::int64_t now_ns);
+    void note_online_status();
     void go_on_alone();
     void emulate_frame(bool show);
     void update_timing();

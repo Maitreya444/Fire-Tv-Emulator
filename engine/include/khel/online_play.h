@@ -137,7 +137,8 @@ private:
     void end(OnlineEnd why);
     void note_round_trip(double ms);
     void note_wait(std::int64_t now);
-    void raise_delay(int frames);
+    void need_delay(int frames);
+    void try_less_delay(std::int64_t now);
     int delay_for_connection() const;
     void compare_checks();
 
@@ -169,8 +170,14 @@ private:
     std::size_t chunks_left_ = 0;
     bool state_loaded_ = false;  // guest
 
-    // Playing. Buttons for frame n are at n % kRing.
+    // How long buttons need: the most that either side needs.
     int delay_ = 0;
+    int my_delay_ = 1, their_delay_ = 1;
+    bool trying_less_ = false;
+    std::int64_t period_ = 0, period_start_ = 0;  // for try_less_delay()
+    int period_waits_ = 0;
+
+    // Playing. Buttons for frame n are at n % kRing.
     std::uint32_t frame_ = 0;  // the next one to run
     Ring mine_{}, theirs_{};
     std::uint32_t mine_end_ = 0;    // buttons known for all frames before this one

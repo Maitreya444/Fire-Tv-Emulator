@@ -12,6 +12,7 @@ namespace {
 
 constexpr std::size_t kMostWaiting = 512;  // packets nobody has picked up yet
 constexpr int kUrgent = 46 << 2;           // "expedited forwarding", the class for calls
+constexpr auto kLongEnough = std::chrono::seconds(4);  // for a server to answer
 
 void log_juice(juice_log_level_t level, const char* message) {
     if (level >= JUICE_LOG_LEVEL_ERROR) KHEL_LOGE("ice: %s", message);
@@ -26,6 +27,9 @@ std::shared_ptr<IceLink> IceLink::open(const IceServers& servers, const std::str
     juice_set_log_handler(&log_juice);
 
     std::shared_ptr<IceLink> link(new IceLink());
+    link->opened_ = std::chrono::steady_clock::now();
+    link->has_stun_ = !servers.stun_host.empty();
+    link->has_relay_ = !servers.relay_host.empty();
     juice_turn_server_t relay{};
     relay.host = servers.relay_host.c_str();
     relay.port = servers.relay_port;
@@ -48,7 +52,13 @@ std::shared_ptr<IceLink> IceLink::open(const IceServers& servers, const std::str
         to.connected_ = state == JUICE_STATE_CONNECTED || state == JUICE_STATE_COMPLETED;
         to.failed_ = state == JUICE_STATE_FAILED;
     };
-    config.cb_gathering_done = [](juice_agent_t*, void* self) { static_cast<IceLink*>(self)->ready_ = true; };
+    config.cb_candidate = [](juice_agent_t*, const char* address, void* self) {
+        auto& to = *static_cast<IceLink*>(self);
+        const std::string text = address;
+        if (text.find("typ srflx") != std::string::npos) to.stun_answered_ = true;
+        if (text.find("typ relay") != std::string::npos) to.relay_answered_ = true;
+    };
+    config.cb_gathering_done = [](juice_agent_t*, void* self) { static_cast<IceLink*>(self)->complete_ = true; };
     config.cb_recv = [](juice_agent_t*, const char* data, std::size_t size, void* self) {
         auto& to = *static_cast<IceLink*>(self);
         const std::lock_guard<std::mutex> lock(to.mutex_);
@@ -77,8 +87,12 @@ IceLink::~IceLink() {
 }
 
 std::string IceLink::description() const {
+    // One answer from each is enough. Servers have several addresses, and libjuice waits for all
+    // of them: over 20 seconds, for example, if this home has no IPv6.
+    const bool enough = complete_ || ((stun_answered_ || !has_stun_) && (relay_answered_ || !has_relay_)) ||
+                        std::chrono::steady_clock::now() - opened_ > kLongEnough;
     std::array<char, JUICE_MAX_SDP_STRING_LEN> text{};
-    if (!ready_ || juice_get_local_description(agent_, text.data(), text.size()) != JUICE_ERR_SUCCESS) return {};
+    if (!enough || juice_get_local_description(agent_, text.data(), text.size()) != JUICE_ERR_SUCCESS) return {};
     return text.data();
 }
 

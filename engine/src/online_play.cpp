@@ -35,6 +35,13 @@ constexpr int kRoundTripsToStart = 20;
 constexpr std::int64_t kManyWaitsWithin = 10'000 * kMs;
 constexpr std::uint32_t kSettling = 60;  // frames at the start that don't count for this
 constexpr int kMostDelay = 12;
+// More than this above what the round trip needs doesn't help: then it isn't the
+// connection that is slow, but the other TV.
+constexpr int kMostExtraDelay = 3;
+// After so long with only a few waits, a frame less may do. Twice as long each time it didn't.
+constexpr std::int64_t kCalmPeriod = 30'000 * kMs;
+constexpr std::int64_t kLongestCalmPeriod = 480'000 * kMs;
+constexpr int kFewWaits = 3;
 
 constexpr std::uint32_t kCheckEvery = 120;  // frames
 constexpr int kMostRepairsInARow = 5;
@@ -402,7 +409,10 @@ void OnlinePlay::start_playing() {
     wait_count_ = 0;
     status_.waiting = false;
     last_input_heard_ = last_tick_;
-    raise_delay(delay_for_connection());
+    need_delay(std::max(my_delay_, delay_for_connection()));
+    period_ = std::max(period_, kCalmPeriod);
+    period_start_ = last_tick_;
+    period_waits_ = 0;
     status_.phase = OnlinePhase::Playing;
     KHEL_LOGI("online: playing, round trip %.0f ms (+-%.0f), delay %d frames", round_trip_, jitter_, delay_);
 }
@@ -434,6 +444,7 @@ bool OnlinePlay::advance(std::int64_t now, std::uint32_t mine, Buttons& buttons)
         return false;
     }
     status_.waiting = false;
+    try_less_delay(now);
     const std::uint32_t here = mine_[frame_ % kRing];
     const std::uint32_t there = theirs_[frame_ % kRing];
     buttons = config_.role == OnlineRole::Host ? Buttons{here, there} : Buttons{there, here};
@@ -453,7 +464,7 @@ void OnlinePlay::send_input(std::int64_t now) {
     const std::uint32_t count = std::min<std::uint32_t>(mine_end_ - confirmed_, kMostButtons);
     Writer out = packet(Packet::Input, now);
     out.u32(theirs_end_);
-    out.u8(static_cast<std::uint32_t>(delay_));
+    out.u8(static_cast<std::uint32_t>(my_delay_));
     out.u8(paused_ ? 1 : 0);
     out.u32(my_check_.frame);
     out.u32(my_check_.sum);
@@ -485,7 +496,8 @@ void OnlinePlay::on_input(std::int64_t now, Reader& in) {
         theirs_[theirs_end_++ % kRing] = buttons;
     }
     if (confirmed - confirmed_ <= mine_end_ - confirmed_) confirmed_ = confirmed;  // not from an older packet
-    raise_delay(delay);
+    their_delay_ = delay;
+    need_delay(my_delay_);
     if (check_frame != 0) {
         their_check_ = {check_frame, check_sum};
         compare_checks();
@@ -528,11 +540,24 @@ int OnlinePlay::delay_for_connection() const {
     return static_cast<int>(std::clamp(frames, 1.0, static_cast<double>(kMostDelay)));
 }
 
-// Only up: a delay that changes all the time is worse to play with than a long one.
-// The other player hears of it with the next packet and does the same.
-void OnlinePlay::raise_delay(int frames) {
-    delay_ = std::max(delay_, std::min(frames, kMostDelay));
+// If frames come too late here, the other player's buttons need a longer delay. So each
+// side says with every packet what it needs, and both use the longer one.
+void OnlinePlay::need_delay(int frames) {
+    my_delay_ = std::clamp(frames, 1, kMostDelay);
+    delay_ = std::min(std::max(my_delay_, their_delay_), kMostDelay);
     status_.delay_frames = delay_;
+}
+
+// Up at once, but down only slowly: a delay that changes all the time is worse to play
+// with than a long one.
+void OnlinePlay::try_less_delay(std::int64_t now) {
+    if (now - period_start_ < period_) return;
+    const bool calm = period_waits_ <= kFewWaits;
+    period_start_ = now;
+    period_waits_ = 0;
+    if (!calm) return;
+    trying_less_ = my_delay_ > delay_for_connection();
+    if (trying_less_) need_delay(my_delay_ - 1);
 }
 
 void OnlinePlay::note_wait(std::int64_t now) {
@@ -540,12 +565,19 @@ void OnlinePlay::note_wait(std::int64_t now) {
     status_.waiting = true;
     if (status_.friend_paused || frame_ < kSettling) return;
     ++status_.waits;
+    ++period_waits_;
     const std::size_t oldest = wait_count_++ % wait_times_.size();
     const std::int64_t before = wait_times_[oldest];
     wait_times_[oldest] = now;
-    if (wait_count_ <= wait_times_.size() || now - before > kManyWaitsWithin || delay_ == kMostDelay) return;
-    raise_delay(std::max(delay_ + 1, delay_for_connection()));
+    if (wait_count_ <= wait_times_.size() || now - before > kManyWaitsWithin) return;
     wait_count_ = 0;
+    const int enough = delay_for_connection();
+    if (delay_ >= std::min(enough + kMostExtraDelay, kMostDelay)) return;
+    if (trying_less_) period_ = std::min(period_ * 2, kLongestCalmPeriod);
+    trying_less_ = false;
+    period_start_ = now;
+    period_waits_ = 0;
+    need_delay(std::max(delay_ + 1, enough));
     KHEL_LOGI("online: slow connection, delay now %d frames (round trip %.0f ms)", delay_, round_trip_);
 }
 

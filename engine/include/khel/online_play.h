@@ -81,7 +81,7 @@ public:
     using Buttons = std::array<std::uint32_t, 2>;  // host, guest
 
     // `console` must outlive this object.
-    OnlinePlay(OnlineConfig config, std::unique_ptr<NetLink> link, OnlineConsole& console);
+    OnlinePlay(OnlineConfig config, std::shared_ptr<NetLink> link, OnlineConsole& console);
     ~OnlinePlay();  // tells the other player
 
     OnlinePlay(const OnlinePlay&) = delete;
@@ -142,7 +142,7 @@ private:
     void compare_checks();
 
     OnlineConfig config_;
-    std::unique_ptr<NetLink> link_;
+    std::shared_ptr<NetLink> link_;
     OnlineConsole& console_;
     OnlineStatus status_;
 

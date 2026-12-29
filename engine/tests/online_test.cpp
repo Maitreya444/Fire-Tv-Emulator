@@ -1,10 +1,12 @@
 #include "khel/emulator.h"
+#include "khel/ice_link.h"
 #include "khel/libretro_ext.h"
 #include "khel/online_play.h"
 #include "khel/udp_link.h"
 #include "test_harness.h"
 #include "test_util.h"
 
+#include <juice/juice.h>
 #include <zlib.h>
 
 #include <algorithm>
@@ -298,7 +300,7 @@ TEST(online_needs_the_same_game_and_version) {
     CHECK(other_core.guest.status().end == OnlineEnd::DifferentVersion);
 
     Game other_key([](OnlineConfig& c) { c.key = 43; });
-    other_key.run(19);
+    other_key.run(39);
     CHECK(other_key.guest.status().phase == OnlinePhase::Connecting);
     other_key.run(3);
     CHECK(other_key.guest.status().end == OnlineEnd::ConnectionLost);
@@ -529,6 +531,16 @@ TEST(online_emulator_as_host) {
     CHECK(game.pixel(0) < 100);
     CHECK(game.friend_console.state.frame < 100);
 
+    // Stopping it on purpose is the same as an end.
+    game.emu->stop_online();
+    CHECK(!game.emu->online_status().has_value());
+    game.friend_online.reset();
+    game.net.to = {};
+    game.friend_buttons = kStart;
+    game.go_online(OnlineRole::Host);
+    game.run(100);
+    CHECK(game.emu->online_status()->phase == OnlinePhase::Playing);
+
     // When the friend leaves, the host plays on, with both controllers and run-ahead again.
     game.friend_online.reset();
     game.run(10);
@@ -625,3 +637,92 @@ TEST(online_udp_link_finds_its_way_back) {
     CHECK(!error.empty());
 }
 #endif
+
+// ---- between two homes ---------------------------------------------------------------
+
+namespace {
+
+std::string wait_for_description(const IceLink& link) {
+    for (int i = 0; i < 1000; ++i) {
+        const std::string text = link.description();
+        if (!text.empty()) return text;
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return {};
+}
+
+// Sends until something arrives at the other end, like the game does.
+bool gets_through(IceLink& from, IceLink& to) {
+    const std::uint8_t hello[] = {1, 2, 3};
+    std::array<std::uint8_t, 100> buffer{};
+    for (int i = 0; i < 1000; ++i) {
+        from.send(hello, sizeof hello);
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        if (to.receive(buffer.data(), buffer.size()) == sizeof hello) return buffer[2] == 3;
+    }
+    return false;
+}
+
+// Only the lines with addresses of this kind, and everything that isn't an address.
+std::string only(const std::string& description, const std::string& kind) {
+    std::string out;
+    std::size_t at = 0;
+    while (at < description.size()) {
+        const std::size_t end = std::min(description.find('\n', at), description.size() - 1);
+        const std::string line = description.substr(at, end + 1 - at);
+        if (line.find("a=candidate") == std::string::npos || line.find("typ " + kind) != std::string::npos) out += line;
+        at = end + 1;
+    }
+    return out;
+}
+
+}  // namespace
+
+TEST(online_ice_link_connects) {
+    std::string error;
+    const auto host = IceLink::open({}, "", error);
+    CHECK(host != nullptr);
+    const std::string invitation = wait_for_description(*host);
+    CHECK(!invitation.empty());
+    const auto guest = IceLink::open({}, invitation, error);
+    CHECK(guest != nullptr);
+    const std::string answer = wait_for_description(*guest);
+    CHECK(host->connect(answer));
+    CHECK(gets_through(*host, *guest));
+    CHECK(gets_through(*guest, *host));
+    CHECK(!host->failed());
+    CHECK(IceLink::open({}, "nonsense", error) == nullptr);
+    CHECK(!error.empty());
+}
+
+TEST(online_ice_link_connects_through_a_relay) {
+    juice_server_credentials_t who{};
+    who.username = "khel";
+    who.password = "secret";
+    juice_server_config_t config{};
+    config.credentials = &who;
+    config.credentials_count = 1;
+    config.max_allocations = 10;
+    config.realm = "khel";
+    config.bind_address = "127.0.0.1";
+    const std::unique_ptr<juice_server_t, decltype(&juice_server_destroy)> server(juice_server_create(&config),
+                                                                                  &juice_server_destroy);
+    CHECK(server != nullptr);
+    IceServers servers;
+    servers.relay_host = "127.0.0.1";
+    servers.relay_port = juice_server_get_port(server.get());
+    servers.relay_user = who.username;
+    servers.relay_password = who.password;
+
+    // As if neither could reach the other: each hears only of the other's relay.
+    std::string error;
+    const auto host = IceLink::open(servers, "", error);
+    CHECK(host != nullptr);
+    const std::string invitation = only(wait_for_description(*host), "relay");
+    CHECK(invitation.find("typ relay") != std::string::npos);
+    const auto guest = IceLink::open(servers, invitation, error);
+    CHECK(guest != nullptr);
+    CHECK(host->connect(only(wait_for_description(*guest), "relay")));
+    CHECK(gets_through(*host, *guest));
+    CHECK(gets_through(*guest, *host));
+}

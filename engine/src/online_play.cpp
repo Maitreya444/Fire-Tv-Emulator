@@ -23,7 +23,7 @@ constexpr std::size_t kMostButtons = 64;  // frames in one packet
 constexpr std::int64_t kMs = 1'000'000;
 constexpr std::int64_t kHelloEvery = 100 * kMs;
 constexpr std::int64_t kGiveUpPlaying = 10'000 * kMs;
-constexpr std::int64_t kGiveUpConnecting = 20'000 * kMs;
+constexpr std::int64_t kGiveUpConnecting = 40'000 * kMs;  // finding a way between two homes takes a while
 constexpr std::int64_t kAway = 1'000 * kMs;       // no calls for this long: the app was away
 constexpr std::int64_t kGuestGone = 2'000 * kMs;  // then a Hello means that the guest starts again
 constexpr int kChunksPerTick = 8;
@@ -201,7 +201,7 @@ void OnlinePlay::handle(std::int64_t now, const std::uint8_t* data, std::size_t 
 
 // ---- life ----------------------------------------------------------------------
 
-OnlinePlay::OnlinePlay(OnlineConfig config, std::unique_ptr<NetLink> link, OnlineConsole& console)
+OnlinePlay::OnlinePlay(OnlineConfig config, std::shared_ptr<NetLink> link, OnlineConsole& console)
     : config_(std::move(config)), link_(std::move(link)), console_(console) {}
 
 OnlinePlay::~OnlinePlay() {
@@ -221,6 +221,7 @@ void OnlinePlay::tick(std::int64_t now) {
         handle(now, buffer.data(), size);
     }
     if (ended()) return;
+    if (link_->failed()) return end(OnlineEnd::ConnectionLost);
 
     if (resync_wanted_) {
         resync_wanted_ = false;

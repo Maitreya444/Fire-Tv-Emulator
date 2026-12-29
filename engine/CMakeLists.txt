@@ -20,6 +20,13 @@ find_package(Threads REQUIRED)
 
 set(KHEL_LIBRETRO_INCLUDE ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/libretro)
 
+# Connects two homes. Its own tests stay out, and its server is only for ours.
+set(NO_TESTS ON)
+if(ANDROID)
+    set(NO_SERVER ON)
+endif()
+add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../third_party/libjuice ${CMAKE_CURRENT_BINARY_DIR}/libjuice EXCLUDE_FROM_ALL)
+
 add_library(khel_engine STATIC
     src/bmp.cpp
     src/console.cpp
@@ -28,6 +35,7 @@ add_library(khel_engine STATIC
     src/emulator.cpp
     src/frame_pacer.cpp
     src/game_scanner.cpp
+    src/ice_link.cpp
     src/log.cpp
     src/online_play.cpp
     src/resampler.cpp
@@ -40,6 +48,7 @@ add_library(khel_engine STATIC
     src/zip_reader.cpp
 )
 target_include_directories(khel_engine PUBLIC include ${KHEL_LIBRETRO_INCLUDE})
+target_link_libraries(khel_engine PRIVATE LibJuice::LibJuiceStatic)
 target_link_libraries(khel_engine PUBLIC ZLIB::ZLIB Threads::Threads ${CMAKE_DL_LIBS})
 
 if(MSVC)
@@ -68,7 +77,7 @@ if(NOT ANDROID)
             tests/online_test.cpp
             tests/scanner_test.cpp
         )
-        target_link_libraries(engine_tests PRIVATE khel_engine)
+        target_link_libraries(engine_tests PRIVATE khel_engine LibJuice::LibJuiceStatic)
         target_compile_definitions(engine_tests PRIVATE
             KHEL_FAKE_CORE="$<TARGET_FILE:fake_core>"
             KHEL_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")

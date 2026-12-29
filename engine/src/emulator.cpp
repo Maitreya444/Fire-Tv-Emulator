@@ -183,6 +183,7 @@ void Emulator::run_display_frame(std::int64_t now_ns) {
 }
 
 int Emulator::run_frames(int frames, std::int64_t now_ns) {
+    if (guest_ && !online_) return 0;
     if (online_ && frames == 0) online_->idle(now_ns, false);
     int ran = 0;
     for (; ran < frames; ++ran) {
@@ -460,7 +461,7 @@ void Emulator::set_runahead(bool enabled) {
     slow_frames_ = 0;
 }
 
-void Emulator::start_online(OnlineRole role, std::uint64_t key, std::unique_ptr<NetLink> link) {
+void Emulator::start_online(OnlineRole role, std::uint64_t key, std::shared_ptr<NetLink> link) {
     std::lock_guard<std::mutex> lock(mutex_);
     check_sram(false);  // the last chance for a guest's own game
     if (played_since_auto_save_) queue_auto_save();
@@ -476,6 +477,13 @@ void Emulator::start_online(OnlineRole role, std::uint64_t key, std::unique_ptr<
     guest_ = role == OnlineRole::Guest;
     runahead_active_ = false;
     target_fill_frames_ = std::max(target_fill_frames_, kOnlineCushion);
+}
+
+void Emulator::stop_online() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (online_ && guest_) online_.reset();
+    else if (online_) go_on_alone();
+    online_status_.reset();
 }
 
 std::optional<OnlineStatus> Emulator::online_status() const {

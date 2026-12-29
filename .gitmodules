@@ -10,3 +10,6 @@
 [submodule "cores/snes9x2010"]
 	path = cores/snes9x2010
 	url = https://github.com/libretro/snes9x2010
+[submodule "third_party/libjuice"]
+	path = third_party/libjuice
+	url = https://github.com/paullouisageneau/libjuice

@@ -103,8 +103,9 @@ public:
     // The game that counts is the host's. A guest's own saves stay as they are, and a
     // guest can't save, load or restart. When it ends, the host's game goes on alone and
     // the guest's stands still.
-    void start_online(OnlineRole role, std::uint64_t key, std::unique_ptr<NetLink> link);
-    std::optional<OnlineStatus> online_status() const;  // nullopt: never started
+    void start_online(OnlineRole role, std::uint64_t key, std::shared_ptr<NetLink> link);
+    void stop_online();  // as if it had ended
+    std::optional<OnlineStatus> online_status() const;  // nullopt: not started
 
     std::vector<SlotInfo> slots() const;
     AvInfo av() const;

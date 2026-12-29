@@ -21,6 +21,9 @@ public:
     // The packet received last really came from the other player, so that is
     // where to send. For links that don't know this beforehand.
     virtual void trust_sender() {}
+
+    // True: there is no way to the other player, and there won't be one.
+    virtual bool failed() const { return false; }
 };
 
 }  // namespace khel

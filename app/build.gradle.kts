@@ -68,5 +68,9 @@ android {
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("androidx.leanback:leanback-grid:1.0.0")  // rows and columns made for a D-pad
+    implementation("androidx.recyclerview:recyclerview:1.3.2")
     implementation("com.google.oboe:oboe:1.9.3")
+
+    testImplementation("junit:junit:4.13.2")
 }

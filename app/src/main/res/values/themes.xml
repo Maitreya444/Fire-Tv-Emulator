@@ -3,9 +3,47 @@
         <item name="android:windowBackground">@color/khel_bg</item>
         <item name="android:windowFullscreen">true</item>
     </style>
-    <color name="khel_bg">#0A120E</color>
-    <color name="khel_green">#3FF0A0</color>
-    <color name="khel_text">#E9FFF4</color>
-    <color name="khel_tile">#14231B</color>
-    <color name="khel_dim">#B9D6C8</color>
+
+    <!-- Menus: a dark panel; the chosen line is white, like the buttons. -->
+    <style name="Theme.Khel.Dialog" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/panel</item>
+        <item name="android:colorAccent">@color/khel_accent</item>
+        <item name="android:textColorAlertDialogListItem">@color/button_text</item>
+        <item name="android:listViewStyle">@style/Khel.List</item>
+    </style>
+
+    <style name="Khel.List" parent="android:Widget.Material.ListView">
+        <item name="android:listSelector">@drawable/list_selector</item>
+        <item name="android:drawSelectorOnTop">false</item>
+    </style>
+
+    <!-- Covers the whole screen, with the game list dimmed behind it. -->
+    <style name="Theme.Khel.PlaySheet" parent="android:Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@color/khel_shade</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowAnimationStyle">@android:style/Animation.Dialog</item>
+    </style>
+
+    <style name="Khel.Button" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">44dp</item>
+        <item name="android:layout_marginTop">8dp</item>
+        <item name="android:background">@drawable/button</item>
+        <item name="android:drawablePadding">12dp</item>
+        <item name="android:focusable">true</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:paddingStart">18dp</item>
+        <item name="android:paddingEnd">18dp</item>
+        <item name="android:textColor">@color/button_text</item>
+        <item name="android:textSize">17sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <color name="khel_bg">#141414</color>
+    <color name="khel_clear">#00141414</color>
+    <color name="khel_shade">#E6141414</color>
+    <color name="khel_accent">#E32636</color>
+    <color name="khel_text">#FFFFFF</color>
+    <color name="khel_dim">#A8A8A8</color>
+    <color name="khel_tile">#262626</color>
 </resources>

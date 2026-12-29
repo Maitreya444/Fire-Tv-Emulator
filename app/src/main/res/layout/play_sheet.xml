@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Asks how to start a game that was played before. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="48dp"
+    android:paddingEnd="48dp">
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="48dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/sheetTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="3"
+            android:textColor="@color/khel_text"
+            android:textSize="32sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/sheetFacts"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="12dp"
+            android:textColor="@color/khel_dim"
+            android:textSize="15sp" />
+
+        <TextView
+            android:id="@+id/sheetContinue"
+            style="@style/Khel.Button"
+            android:drawableStart="@drawable/ic_play"
+            android:text="@string/continue_game" />
+
+        <TextView
+            android:id="@+id/sheetStartOver"
+            style="@style/Khel.Button"
+            android:drawableStart="@drawable/ic_restart"
+            android:text="@string/start_over" />
+
+        <TextView
+            android:id="@+id/sheetTwoPlayers"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="@string/two_players_hint"
+            android:textColor="@color/khel_dim"
+            android:textSize="14sp" />
+    </LinearLayout>
+
+    <ImageView
+        android:id="@+id/sheetPicture"
+        android:layout_width="440dp"
+        android:layout_height="330dp"
+        android:contentDescription="@null"
+        android:scaleType="fitCenter" />
+</LinearLayout>

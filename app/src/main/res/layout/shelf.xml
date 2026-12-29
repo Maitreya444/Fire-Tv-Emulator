@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <TextView
+        android:id="@+id/shelfTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="48dp"
+        android:paddingEnd="48dp"
+        android:textColor="@color/khel_text"
+        android:textSize="18sp"
+        android:textStyle="bold" />
+
+    <!-- The padding leaves room for the card you are on, which grows. -->
+    <androidx.leanback.widget.HorizontalGridView
+        android:id="@+id/cards"
+        android:layout_width="match_parent"
+        android:layout_height="133dp"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:horizontalSpacing="10dp"
+        android:paddingStart="48dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="48dp"
+        android:paddingBottom="12dp"
+        android:rowHeight="111dp" />
+</LinearLayout>

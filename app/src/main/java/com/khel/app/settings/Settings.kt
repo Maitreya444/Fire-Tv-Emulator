@@ -28,8 +28,11 @@ class Settings(context: Context) {
     fun defaultScreenMode(console: Console? = null): ScreenMode {
         val stored = ScreenMode.fromId(prefs.getInt("screen.default", -1))
         if (stored != null) return stored
-        // Built-in choice: Stretch, but Game Boy's nearly square screen looks better Wide.
-        return if (console == Console.GAME_BOY) ScreenMode.WIDE else ScreenMode.STRETCH
+        // Built-in choice: Stretch, but the handhelds' nearly square screens look better Wide.
+        return when (console) {
+            Console.GAME_BOY, Console.GAME_GEAR -> ScreenMode.WIDE
+            else -> ScreenMode.STRETCH
+        }
     }
 
     fun consoleScreenMode(console: Console): ScreenMode? =

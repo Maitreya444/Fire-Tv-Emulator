@@ -2,45 +2,67 @@ package com.khel.app
 
 import android.Manifest
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.os.FileObserver
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.text.format.DateUtils
 import android.view.KeyEvent
-import android.widget.ListView
+import android.widget.ImageView
 import android.widget.TextView
-import com.khel.app.data.Console
+import androidx.leanback.widget.VerticalGridView
 import com.khel.app.data.Game
 import com.khel.app.data.GameRepository
 import com.khel.app.input.ControllerMapper
 import com.khel.app.input.PlayerSlots
+import com.khel.app.library.Library
+import com.khel.app.library.Page
+import com.khel.app.library.PictureLoader
+import com.khel.app.library.PlaySheet
+import com.khel.app.library.ShelfAdapter
+import com.khel.app.library.TabBar
+import com.khel.app.library.alignAtStart
 import com.khel.app.player.GameActivity
-import com.khel.app.settings.ScreenMode
 import com.khel.app.settings.Settings
-import com.khel.app.tools.ControllerTestActivity
+import com.khel.app.settings.SettingsMenu
+import java.io.File
 
 /**
- * A plain game list for testing the backend. The Look 3 arcade-grid library
- * replaces this screen in the next milestone; everything it calls stays.
+ * The library: a tab for each console and one for genres, the game you are on in
+ * large, and below it the shelves. Which games go where is decided by [Library].
  */
 class MainActivity : Activity() {
 
     private lateinit var repo: GameRepository
-    private lateinit var settings: Settings
-    private lateinit var list: ListView
-    private lateinit var status: TextView
+    private lateinit var settingsMenu: SettingsMenu
+    private lateinit var tabs: TabBar
+    private lateinit var shelves: VerticalGridView
+    private lateinit var shelfAdapter: ShelfAdapter
+    private lateinit var picture: ImageView
+    private val pictures = PictureLoader()
+    private val ui = Handler(Looper.getMainLooper())
+
     private var games: List<Game> = emptyList()
-    private var adapter: GameListAdapter? = null
+    private var library = Library(emptyList(), emptyMap())
+    private var lastPlayed: Map<String, Long> = emptyMap()
+    private var openPage: Page? = null
+    private var shown: Game? = null
+    private var savesWatcher: FileObserver? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         repo = GameRepository(this)
-        settings = Settings(this)
-        list = findViewById(R.id.games)
-        status = findViewById(R.id.status)
-        findViewById<TextView>(R.id.engineVersion).text = "Engine ${NativeEngine.engineVersion()}"
-        list.setOnItemClickListener { _, _, position, _ -> onRow(position) }
+        settingsMenu = SettingsMenu(this, Settings(this), ::lookForGames)
+        tabs = findViewById(R.id.tabs)
+        picture = findViewById(R.id.picture)
+        shelves = findViewById(R.id.shelves)
+        shelfAdapter = ShelfAdapter(pictures, ::showGame, ::play)
+        shelves.alignAtStart(0)
+        shelves.adapter = shelfAdapter
 
         if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
             checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
@@ -49,127 +71,214 @@ class MainActivity : Activity() {
                 arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE), 1,
             )
         } else {
-            rescan()
+            lookForGames()
         }
     }
 
     override fun onResume() {
         super.onResume()
-        adapter?.notifyDataSetChanged()  // a game just played may have a new screenshot
+        refresh()
+        // A game just left is still being saved. Its save is renamed into place when it's complete.
+        savesWatcher = object : FileObserver(repo.saveDir.path, MOVED_TO) {
+            override fun onEvent(event: Int, path: String?) {
+                if (path?.endsWith(GameRepository.AUTO_SAVE) == true) ui.post(::refresh)
+            }
+        }.also { it.startWatching() }
+    }
+
+    override fun onPause() {
+        savesWatcher?.stopWatching()
+        savesWatcher = null
+        super.onPause()
     }
 
     override fun onDestroy() {
-        adapter?.close()
+        ui.removeCallbacksAndMessages(null)
+        pictures.close()
         super.onDestroy()
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, results)
-        rescan()
+        lookForGames()
     }
+
+    // ---- games and pages -------------------------------------------------------
+
+    private fun lookForGames() {
+        if (games.isEmpty()) showText(getString(R.string.looking), "", "")
+        Thread {
+            val found = repo.scan()  // reads files: keep it off the UI thread
+            runOnUiThread { if (!isDestroyed) setGames(found) }
+        }.start()
+    }
+
+    private fun setGames(found: List<Game>) {
+        games = found
+        openPage = null
+        lastPlayed = repo.lastPlayed()
+        library = Library(games, lastPlayed)
+        makeTabs()
+        if (found.isEmpty()) {
+            shelfAdapter.show(emptyList(), keepPlaces = false)
+            shown = null
+            picture.setImageBitmap(null)
+            showText(getString(R.string.no_games), getString(R.string.no_games_hint, repo.sharedGamesDir), "")
+            tabs.requestFocus()
+        } else {
+            open(library.pages.first())
+            shelves.requestFocus()
+        }
+    }
+
+    private fun makeTabs() {
+        tabs.removeAllViews()
+        for (page in library.pages) {
+            addTab(page.label) { open(page); shelves.requestFocus() }.apply {
+                tag = page
+                // Moving onto a tab opens it, but not every tab you pass on the way.
+                setOnFocusChangeListener { _, focused ->
+                    ui.removeCallbacksAndMessages(OPEN_PAGE)
+                    if (focused) ui.postAtTime({ open(page) }, OPEN_PAGE, SystemClock.uptimeMillis() + SETTLE_MS)
+                }
+            }
+        }
+        addTab(getString(R.string.settings)) { settingsMenu.open() }
+    }
+
+    private fun addTab(label: String, onClick: () -> Unit): TextView {
+        val tab = layoutInflater.inflate(R.layout.tab, tabs, false) as TextView
+        tab.text = label
+        tab.setOnClickListener { onClick() }
+        tabs.addView(tab)
+        return tab
+    }
+
+    private fun open(page: Page) {
+        if (page == openPage) return
+        openPage = page
+        for (i in 0 until tabs.childCount) tabs.getChildAt(i).run { isSelected = tag == page }
+        val contents = library.shelves(page)
+        shelfAdapter.show(contents, keepPlaces = false)
+        shelves.selectedPosition = 0
+        contents.firstOrNull()?.games?.firstOrNull()?.let(::showGame)
+    }
+
+    /** Playing a game changes which ones were played last. */
+    private fun refresh() {
+        val page = openPage ?: return
+        val now = repo.lastPlayed()
+        if (now == lastPlayed) return
+        lastPlayed = now
+        library = Library(games, lastPlayed)
+        val shelf = shelfAdapter.shelves.getOrNull(shelves.selectedPosition)?.title
+        val contents = library.shelves(page)
+        shelfAdapter.show(contents, keepPlaces = true)
+        shelves.selectedPosition = contents.indexOfFirst { it.title == shelf }.coerceAtLeast(0)
+        shown?.let(::showGame)
+    }
+
+    // ---- the game you are on ---------------------------------------------------
+
+    private fun showGame(game: Game) {
+        val played = lastPlayed[game.crc]
+        val hint = if (played == null) getString(R.string.press_a) else getString(R.string.press_a_continue, ago(played))
+        showText(game.title, facts(game), hint)
+        if (game == shown) return
+        shown = game
+        // Not for every game you pass on the way.
+        ui.removeCallbacksAndMessages(SHOW_PICTURE)
+        picture.animate().cancel()
+        picture.alpha = 0f
+        ui.postAtTime({
+            pictures.show(picture, game.coverPath?.let(::File), picture.width) {
+                picture.animate().alpha(1f).setDuration(FADE_MS)
+            }
+        }, SHOW_PICTURE, SystemClock.uptimeMillis() + SETTLE_MS)
+    }
+
+    private fun showText(title: String, facts: String, hint: String) {
+        findViewById<TextView>(R.id.title).text = title
+        findViewById<TextView>(R.id.facts).text = facts
+        findViewById<TextView>(R.id.hint).text = hint
+    }
+
+    private fun facts(game: Game): String {
+        val info = game.info
+        val players = when (info.players) {
+            0 -> null
+            1 -> "1 player"
+            else -> "1–${info.players} players"
+        }
+        val year = info.year.takeIf { it > 0 }?.toString()
+        return listOfNotNull(game.console.label, year, info.genre?.label, players, info.developer.ifEmpty { null })
+            .joinToString("  ·  ")
+    }
+
+    private fun ago(time: Long): CharSequence {
+        val now = System.currentTimeMillis()
+        if (now - time < DateUtils.MINUTE_IN_MILLIS) return "just now"
+        return DateUtils.getRelativeTimeSpanString(time, now, DateUtils.MINUTE_IN_MILLIS).toString().replaceFirstChar(Char::lowercase)
+    }
+
+    private fun play(game: Game) {
+        if (!repo.hasAutoSave(game)) {
+            start(game, resume = false)
+            return
+        }
+        PlaySheet(this, game, facts(game), repo.thumbnail(game, 0), pictures) { resume -> start(game, resume) }.show()
+    }
+
+    private fun start(game: Game, resume: Boolean) =
+        startActivity(GameActivity.intent(this, game.path, game.console, game.crc, game.title, resume))
+
+    // ---- keys ------------------------------------------------------------------
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (PlayerSlots.isGameController(event.device) &&
             ControllerMapper.keyCodeOf(event) == KeyEvent.KEYCODE_BUTTON_START
         ) {
-            // START opens the highlighted row, like A.
-            if (event.repeatCount == 0 && list.selectedItemPosition >= 0) onRow(list.selectedItemPosition)
+            // START chooses what you are on, like A.
+            if (event.repeatCount == 0) currentFocus?.performClick()
             return true
         }
-        if (keyCode == KeyEvent.KEYCODE_MENU) {
-            openSettings()
-            return true
-        }
+        // Opens when MENU is let go: a window opened while it is down never gets the keys.
+        if (keyCode == KeyEvent.KEYCODE_MENU) return true
         return super.onKeyDown(keyCode, event)
     }
 
-    private fun rescan() {
-        status.text = "Looking for games…"
-        Thread {
-            val found = repo.scan()  // reads files: keep it off the UI thread
-            runOnUiThread { show(found) }
-        }.start()
-    }
-
-    private fun show(found: List<Game>) {
-        games = found
-        adapter?.close()
-        adapter = GameListAdapter(repo, listOf("Settings", "Controller test", "Rescan"), found)
-        list.adapter = adapter
-        list.requestFocus()
-        status.text = if (found.isEmpty()) {
-            "No games yet. Put them in ${repo.sharedGamesDir}\nor ${repo.appGamesDir}"
-        } else {
-            "${found.size} games"
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_MENU) {
+            if (!event.isCanceled) settingsMenu.open()
+            return true
         }
+        return super.onKeyUp(keyCode, event)
     }
 
-    private fun onRow(position: Int) {
-        when (position) {
-            0 -> openSettings()
-            1 -> startActivity(android.content.Intent(this, ControllerTestActivity::class.java))
-            2 -> rescan()
-            else -> play(games[position - 3])
-        }
-    }
-
-    private fun play(game: Game) {
-        if (!repo.hasAutoSave(game)) {
-            launch(game, resume = false)
-            return
-        }
-        dialog().setTitle(game.title)
-            .setItems(arrayOf("Continue", "Start over")) { _, which -> launch(game, resume = which == 0) }
-            .show()
-    }
-
-    private fun launch(game: Game, resume: Boolean) {
-        startActivity(GameActivity.intent(this, game.path, game.console, game.crc, game.title, resume))
-    }
-
-    private fun openSettings() {
-        val items = arrayOf(
-            "Screen size, all games: ${settings.defaultScreenMode().label}",
-            "Screen size per console…",
-            "Sharpness: ${if (settings.crisp) "Crisp" else "Smooth"}",
-            "Fit to TV: ${settings.fitPercent.toInt()}%",
-            "Run-ahead: ${if (settings.runahead) "On" else "Off"}",
-        )
-        dialog().setTitle("Settings").setItems(items) { _, which ->
-            when (which) {
-                0 -> pickMode("All games", settings.defaultScreenMode(), allowDefault = false) {
-                    settings.setDefaultScreenMode(it)
-                }
-                1 -> pickConsole()
-                2 -> settings.crisp = !settings.crisp
-                3 -> settings.fitPercent = if (settings.fitPercent <= 90f) 100f else settings.fitPercent - 2f
-                4 -> settings.runahead = !settings.runahead
+    /** Back goes up to the tabs, then to Home, and only then leaves the app. */
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        val home = library.pages.firstOrNull()
+        when {
+            shelves.hasFocus() -> {
+                shelves.selectedPosition = 0
+                tabs.requestFocus()
             }
-            if (which >= 2) openSettings()  // show the new value
-        }.show()
+            home != null && openPage != home -> {
+                open(home)
+                tabs.openTab?.requestFocus()
+            }
+            else -> @Suppress("DEPRECATION") super.onBackPressed()
+        }
     }
 
-    private fun pickConsole() {
-        val consoles = Console.entries
-        val labels = consoles.map { c ->
-            "${c.label}: ${settings.consoleScreenMode(c)?.label ?: "Use default"}"
-        }.toTypedArray()
-        dialog().setTitle("Screen size per console").setItems(labels) { _, which ->
-            val c = consoles[which]
-            pickMode(c.label, settings.consoleScreenMode(c), allowDefault = true) { settings.setConsoleScreenMode(c, it) }
-        }.show()
-    }
+    private companion object {
+        /** How long you stay on something before the slower things for it start. */
+        const val SETTLE_MS = 150L
+        const val FADE_MS = 200L
 
-    private fun pickMode(title: String, current: ScreenMode?, allowDefault: Boolean, done: (ScreenMode?) -> Unit) {
-        val modes = ScreenMode.entries
-        val labels = (if (allowDefault) listOf("Use default") else emptyList()) + modes.map { it.label }
-        val offset = if (allowDefault) 1 else 0
-        val checked = if (current == null) 0 else modes.indexOf(current) + offset
-        dialog().setTitle(title).setSingleChoiceItems(labels.toTypedArray(), checked) { d, which ->
-            done(if (allowDefault && which == 0) null else modes[which - offset])
-            d.dismiss()
-        }.show()
+        // Names for waiting work, so it can be called off.
+        val OPEN_PAGE = Any()
+        val SHOW_PICTURE = Any()
     }
-
-    private fun dialog() = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
 }

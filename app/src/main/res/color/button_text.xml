@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Black on the white of a focused button. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="@color/khel_bg" android:state_focused="true" />
+    <item android:color="@color/khel_bg" android:state_selected="true" />
+    <item android:color="@color/khel_text" />
+</selector>

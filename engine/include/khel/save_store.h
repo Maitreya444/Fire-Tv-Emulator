@@ -5,8 +5,8 @@
 //   <crc>.auto.state     automatic snapshot     (+ .bak: the previous one)
 //   <crc>.slot1.state    manual slots 1..4      (+ .bmp: screenshot)
 //
-// Every write goes to "<file>.tmp" first and is then renamed over the real
-// file. A rename is atomic, so a power cut leaves either the old file or the
+// Every write goes to "<file>.tmp" first, is flushed to the storage, and is then renamed
+// over the real file. A rename is atomic, so a power cut leaves either the old file or the
 // new one, never half of each.
 #pragma once
 

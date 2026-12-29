@@ -10,6 +10,11 @@
 #include <fstream>
 #include <system_error>
 
+#if !defined(_WIN32)
+#include <fcntl.h>
+#include <unistd.h>
+#endif
+
 namespace khel {
 namespace {
 
@@ -59,6 +64,20 @@ std::int64_t file_time_ms(const fs::path& p) {
     return duration_cast<milliseconds>(sys.time_since_epoch()).count();
 }
 
+// Waits until the file's data is really on the storage, not only in the system's memory.
+bool flush_to_storage(const fs::path& path) {
+#if defined(_WIN32)
+    (void)path;  // only PCs run this, for development
+    return true;
+#else
+    const int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return false;
+    const bool ok = ::fsync(fd) == 0;
+    ::close(fd);
+    return ok;
+#endif
+}
+
 }  // namespace
 
 bool write_file_atomic(const fs::path& path, const void* data, std::size_t size, std::string* error) {
@@ -77,6 +96,12 @@ bool write_file_atomic(const fs::path& path, const void* data, std::size_t size,
             if (error) *error = "cannot write " + tmp.string();
             return false;
         }
+    }
+    // Without this, the new name can reach the storage before the data does. A power cut in
+    // between leaves an empty file.
+    if (!flush_to_storage(tmp)) {
+        if (error) *error = "cannot write " + tmp.string();
+        return false;
     }
     fs::rename(tmp, path, ec);  // atomic replace on Linux/Android
     if (ec) {

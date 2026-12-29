@@ -75,6 +75,12 @@ TEST(auto_slot_keeps_previous_save_as_backup) {
     auto raw = store.read_state(kAutoSlot, warning);
     CHECK(raw.has_value());
     CHECK(*raw == sample_state(4));
+
+    // The same for an empty one, which a power cut once left behind.
+    fs::resize_file(store.state_path(kAutoSlot), 0);
+    raw = store.read_state(kAutoSlot, warning);
+    CHECK(raw.has_value());
+    CHECK(*raw == sample_state(4));
 }
 
 TEST(slots_are_listed) {

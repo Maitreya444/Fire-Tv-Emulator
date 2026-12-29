@@ -57,7 +57,7 @@ async function openRoom(host = visitor()) {
 
 test("two players find each other", async () => {
   const { host, code, key, token, servers } = await openRoom();
-  assert.match(code, /^[A-HJKMNP-Z2-9]{4}$/);
+  assert.match(code, /^[A-HJKMNP-Z3-9]{4}$/);
   assert.match(key, /^[0-9a-f]{16}$/);
   assert.equal(servers.stun.host, "stun.cloudflare.com");
   assert.equal(servers.relay, null);

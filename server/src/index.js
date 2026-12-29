@@ -14,7 +14,7 @@
 
 import { DurableObject } from "cloudflare:workers";
 
-const LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // without I, L, O, 0 and 1: easy to mix up
+const LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ3456789"; // without I, L, O, 0, 1 and 2: easy to mix up
 const CODE_LENGTH = 4;
 const CODE = new RegExp(`^[${LETTERS}]{${CODE_LENGTH}}$`);
 const ROOM_LIFE_MS = 10 * 60 * 1000;

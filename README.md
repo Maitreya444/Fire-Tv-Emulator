@@ -15,6 +15,8 @@ Play old games on your Fire TV Stick, with real controllers, alone or with a fri
   a console, a type of game, a company or a year.
 - **Continue where you stopped.** The app saves your game when you leave.
 - **Play with two controllers.** Bluetooth controllers work.
+- **Play with a friend far away.** You get a code, your friend types it in, and you play the same game
+  at two TVs. This is new, and works with NES games.
 - **React fast.** The app is made so the game answers quickly when you press a button.
 
 ![Searching for "mario"](docs/screenshots/search.jpg)
@@ -132,6 +134,64 @@ Then, in the app on the TV, go to **Settings → Look for new games**.
 **Two players:** the first controller that presses a button is Player 1. The next one is Player 2.
 You can swap them in the menu.
 
+## Play with a friend far away
+
+Your friend can sit in another city. Both of you play the same game, each at your own TV.
+
+| 1. You get a code | 2. Your friend types it in |
+|---|---|
+| ![A code on the TV: 4E4R](docs/screenshots/online-code.jpg) | ![The page to type a code](docs/screenshots/online-join.jpg) |
+
+1. Open a NES game for two players, for example Contra. Choose **Play online with a friend**.
+2. Khel shows a code with 4 letters or numbers. Tell it to your friend, for example on the phone.
+3. Your friend opens Khel, goes to the **two people** at the top, and types the code.
+4. The game starts on both TVs. You are Player 1. Your friend is Player 2.
+
+Khel doesn't send your voice. Stay on the phone to talk.
+
+**Both of you need:**
+
+- A Fire TV Stick with the same version of Khel.
+- The same game file. Khel tells you if the files are different.
+- A controller, and good internet.
+
+**Good to know:**
+
+- The game is saved on your TV, not on your friend's. Your friend's own saves stay as they are.
+- The farther away your friend is, the later the game reacts to a button.
+- Your two TVs talk to each other directly. So your friend's TV learns the internet address of your home.
+  Play only with people you trust.
+
+### Switch it on (only once)
+
+The two TVs need a small server to find each other. You make your own. It is free and needs no credit card.
+Only one of you has to do this.
+
+1. Make a free account at [Cloudflare](https://dash.cloudflare.com/sign-up).
+2. Install [Node.js](https://nodejs.org/).
+3. In PowerShell, inside the `Fire-Tv-Emulator` folder, type:
+
+```powershell
+cd server
+npm install
+npx wrangler login --scopes account:read user:read workers_scripts:write
+npx wrangler deploy
+cd ..
+```
+
+4. Your browser opens. Press **Allow**.
+5. At the end you see an address, like `https://khel-rooms.your-name.workers.dev`. Open the file
+   `local.properties` in the `Fire-Tv-Emulator` folder and add this line, with your own address:
+
+```
+khel.server=https://khel-rooms.your-name.workers.dev
+```
+
+6. Put the app on both sticks again (step 5 of "How to install").
+
+Without this, the app works as before, and shows nothing about playing online.
+[server/README.md](server/README.md) tells you more.
+
 ## How the app is built
 
 Think of the app as four parts that work together:
@@ -159,6 +219,9 @@ Think of the app as four parts that work together:
 3. The emulator uses it for the very next picture of the game.
 4. The TV shows that picture.
 
+**And with a friend far away?** Both sticks run the whole game. They only tell each other which buttons
+are pressed. That is very little, so it is quick. A few times a minute they check that both games are still the same.
+
 **Where is everything?**
 
 | Folder | What is in it |
@@ -166,6 +229,8 @@ Think of the app as four parts that work together:
 | `app/` | The Android app: the screens and the bridge |
 | `engine/` | The engine and its tests |
 | `cores/` | The emulators |
+| `server/` | The small server that helps two TVs find each other |
+| `third_party/` | Code from other people that the engine uses |
 | `scripts/` | Helpers, for example to build the emulators |
 | `docs/` | More about how it works, and the pictures on this page |
 
@@ -178,12 +243,14 @@ Do you write code? [docs/architecture.md](docs/architecture.md) has all the deta
 | Game library, search, saves, two controllers | Works on a real Fire TV Stick |
 | NES, SNES, Game Boy, Mega Drive and Master System games | Work on a real Fire TV Stick |
 | Game Gear games | Work in our tests on a computer. Not tried on a real stick yet |
-| Playing with a friend over the internet | We are building it. The first part works in our tests on a computer |
+| Playing NES games with a friend far away | Works in our tests on a computer. Not tried on a real stick yet |
+| Playing games of the other consoles with a friend far away | Not made yet |
 | Sending games to the stick from a web page | Not made yet |
 
 ## Thank you
 
 - The people who make the emulators above, and [libretro](https://www.libretro.com/).
+- [libjuice](https://github.com/paullouisageneau/libjuice), which connects two homes (licence: MPL 2.0).
 - The year and type of each game come from
   [libretro-database](https://github.com/libretro/libretro-database) (licence: CC BY-SA 4.0).
 

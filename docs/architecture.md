@@ -11,6 +11,7 @@ khel/
 │     │  ├─ KhelApp.kt            keeps controllers awake while the app is showing
 │     │  ├─ MainActivity.kt       the library screen
 │     │  ├─ library/              what is on it (Library), tabs, shelves, search, pictures, play sheet
+│     │  ├─ online/               play with a friend: room server, code sheet, page to type a code
 │     │  ├─ data/                 Games: consoles, scanning, files. GameInfo: genre, year, players
 │     │  ├─ input/                RetroPad bits, ControllerMapper, PlayerSlots, BluetoothWaker, HidService
 │     │  ├─ player/GameActivity   game screen, GL thread, pause menu
@@ -37,12 +38,14 @@ khel/
 │  │  ├─ viewport.h               Original / Stretch / Wide / Zoom
 │  │  ├─ save_store.h, save_worker.h, bmp.h
 │  │  ├─ online_play.h            two players at two TVs, in step
-│  │  ├─ net_link.h, udp_link.h   the road between them
+│  │  ├─ net_link.h, ice_link.h   the road between them (udp_link.h: the short one, for tests)
 │  │  ├─ rom.h, zip_reader.h, console.h, game_scanner.h
 │  │  └─ log.h, dynamic_library.h, libretro_ext.h
-│  └─ tests/                      96 tests + fake_core.cpp (a stand-in core)
+│  └─ tests/                      102 tests + fake_core.cpp (a stand-in core)
 ├─ cores/                       libretro cores as git submodules, never edited
 ├─ third_party/libretro/        libretro.h (MIT)
+├─ third_party/libjuice/        connects two homes (MPL 2.0), a git submodule, never edited
+├─ server/                      the room server, for Cloudflare Workers (its own README)
 ├─ tools/desktop-runner/        runs a core on a PC, saves a screenshot, can be an online player
 ├─ scripts/build-cores.*        builds cores with the NDK
 ├─ scripts/make-game-info.py    makes the genre list from libretro-database
@@ -139,6 +142,9 @@ Controller → KeyEvent / MotionEvent (GameActivity)
   → read by the core inside retro_run    no queue, no extra frame
 ```
 
+A menu that a button opens is opened with `Handler.post`, not while the button is still being handled.
+Otherwise Android sometimes never gives the new window the keys.
+
 Bluetooth itself can be the slowest part. Fire OS puts the link of a classic-Bluetooth controller to
 sleep seven seconds after it was last used. The controller then sends only every 112 ms instead of
 every 5 ms, and pressing buttons doesn't wake it. `BluetoothWaker` prevents that:
@@ -156,10 +162,38 @@ more than 7 minutes of recording. Bluetooth LE controllers don't need any of thi
 
 ## Online play
 
-The engine part is done. The app has no screen for it yet, and there is no server that brings two homes
-together (see "Known gaps").
-
 Both devices run the whole game and send each other only their buttons, about 60 small packets a second.
+
+### Finding each other
+
+```
+host                          room server                         guest
+  ── POST /rooms: game ─────→
+  ←── code, key, token ──────
+IceLink asks a STUN server for its own addresses
+  ── PUT description ───────→
+shows the code                             ←── GET /rooms/CODE ─────────  has this game file?
+                                           ←── POST join ───────────────
+                                           ─── key, host's description ─→ IceLink, too
+  ── GET friend, every 1.5 s →             ←── PUT description ─────────
+  ←── guest's description ───
+IceLink: both try all addresses at once, and use the first pair that works
+  ←───────────────── UDP, straight from home to home ──────────────────→
+```
+
+- `online/RoomServer` speaks to the server, `Rooms` does it off the UI thread, and `OnlineGame` goes through
+  the steps for `GameActivity`. A host can start before or during a game. A guest starts at `OnlineScreen`.
+- The app knows its server from `khel.server` in `local.properties` (`BuildConfig.ROOM_SERVER`). Without one,
+  `Rooms.exist` is false and the app shows nothing about playing online.
+- `IceLink` wraps libjuice (ICE, STUN, TURN). One answer from the STUN server is enough, and after 4 seconds
+  it goes on without: otherwise a home without IPv6 waits over 20 seconds.
+- If no pair works, a TURN relay can pass the packets on. It is optional and only the server knows its key.
+- The key marks the packets of this game, so strangers are ignored. The packets are not encrypted: they
+  contain buttons and the state of the console.
+- Each player's TV learns the other's internet address, and the server knows both for up to 10 minutes.
+- Debug builds may also use a server without encryption at `10.0.2.2`, which is the PC around a virtual TV.
+
+### Playing
 
 ```
 host                                      guest
@@ -174,7 +208,9 @@ loads the same state, starts
   same buttons give the same game. The host is player 1, the guest is player 2.
 - **Delay.** A button counts a few frames after it was pressed, on both sides. That hides the trip. The
   delay comes from the measured round trip, and grows by a frame when buttons come too late four times
-  in ten seconds. It never shrinks during a game.
+  in ten seconds, up to three frames above what the round trip needs. After 30 calm seconds it tries a
+  frame less. If that was too little, it waits twice as long before the next try, at most 8 minutes. Each
+  side says what it needs, and both use the larger number.
 - **Lost packets.** Every packet repeats all buttons that the other side hasn't confirmed.
 - **Check.** Every 120 frames both compare a checksum of the console's memory. If it differs, the host
   sends its state again. The same happens when the host loads a save or restarts the game.
@@ -182,25 +218,31 @@ loads the same state, starts
 - **Run-ahead** is off online.
 
 `OnlinePlay` knows no sockets, only a `NetLink`, so the tests give it a connection as bad as they like.
-`UdpLink` is the only real one so far. It needs an address it can reach: the same home, or a private network
-such as Tailscale.
+`UdpLink` is the simplest real one: it needs an address it can reach, and the PC runner uses it.
 
 Real Contra, two PC runners, 3000 frames each, on 2026-12-29. Every checksum was equal, and so was the
 last picture:
 
 | One way | Lost packets | Delay | Frames that came late |
 |---|---|---|---|
-| 0 ms | 0% | 1 frame | 2 |
-| 15 ms | 0.5% | 2 frames | 8 |
-| 40 ms | 1% | 5 frames | 13 |
-| 40 ms | 10% | 6 frames | 7 |
-| 100 ms | 1% | 8 frames | 5 |
+| 0 ms | 0% | 1 frame | 4 |
+| 15 ms | 0.5% | 2 frames | 11 |
+| 40 ms | 1% | 4 frames | 14 |
+| 40 ms | 10% | 5 frames | 19 |
+| 100 ms | 1% | 8 frames | 17 |
 
 Try it (the core built for Linux, see "Tests"):
 
 ```bash
 desktop_runner <core.so> <game> 3000 host.ppm --host 5600 --far 40 --loss 1 &
 desktop_runner <core.so> <game> 3000 guest.ppm --join 127.0.0.1 5600 --far 40 --loss 1
+```
+
+`tools/desktop-runner/friend.sh` is a friend that goes through a room server, so one person can try the app:
+
+```bash
+friend.sh <server> K7P4 <core.so> <game>    # joins a TV that shows this code
+friend.sh <server> host <core.so> <game>    # makes a code to type at a TV
 ```
 
 ## Saves
@@ -224,7 +266,9 @@ cmake -S engine -B build/tsan -DKHEL_SANITIZE=thread && cmake --build build/tsan
 `build/engine/desktop_runner <core.so> <game> [frames] [out.ppm]` runs a real core (built for Linux
 with `make` in its folder) and saves a screenshot.
 
-The library's own logic (rows, genres, titles): `.\gradlew testDebugUnitTest`.
+The app's own logic (rows, genres, titles, the room server's answers): `.\gradlew testDebugUnitTest`.
+
+The room server: `npm test` in `server/`. It runs the real server on your PC, with a pretend relay.
 
 On the stick: `adb logcat -s khel` shows the log. **Settings → Controller test** shows how often a
 controller reports, and flashes a square for slow-motion lag measurements.
@@ -245,7 +289,9 @@ The measuring itself slowed the stick down. Without it, an SNES game left out ab
 
 ## Known gaps
 
-- Online play has no screens and no server yet, was only tried with NES, and never on a stick.
+- Online play was tried between a virtual TV and a PC. Never on a stick, never between two real homes, and
+  never through Cloudflare's relay.
+- Online play is for NES only (`Rooms.canPlay`). The other cores must first show that two of them stay in step.
 - An online guest loads the host's state into the core, and cores don't expect states made to harm them.
   The key keeps strangers out, but play only with people you trust.
 - Mega Drive games using X/Y/Z need Genesis Plus GX's 6-button pad device selected; not wired yet.

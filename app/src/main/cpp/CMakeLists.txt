@@ -6,6 +6,10 @@ project(khel_android LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# Log messages say in which file they are. Not where on this PC: the app may go to other people.
+get_filename_component(KHEL_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../../../.. ABSOLUTE)
+add_compile_options("-fmacro-prefix-map=${KHEL_ROOT}/=")
+
 # engine/ lives at the repository root, four levels up from here.
 set(KHEL_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(KHEL_BUILD_TOOLS OFF CACHE BOOL "" FORCE)

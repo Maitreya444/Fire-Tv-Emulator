@@ -320,6 +320,16 @@ The store: `npm test` in `store/`. It runs the real script, with a folder on you
 On the stick: `adb logcat -s khel` shows the log. **Settings → Controller test** shows how often a
 controller reports, and flashes a square for slow-motion lag measurements.
 
+## The app file for everyone
+
+`./gradlew assembleRelease` makes `app/build/outputs/apk/release/app-release.apk`. It goes to GitHub as a release, with the
+name `Khel.apk`, because the address in the README always leads to the file with this name in the newest release.
+
+- A release never has a store, whatever is in `local.properties`. It does have the room server from `khel.server`.
+- It is signed with the debug key of the PC that builds it (`.android/debug.keystore` in your home folder). Keep a copy
+  of that file: with another key, TVs refuse the update, and people would have to uninstall the app and lose their saves.
+- Raise `versionCode` and `versionName` for every release.
+
 ## Speed on the stick
 
 Measured on a Fire TV Stick (3rd gen) on 2026-12-29, one game for each. There are 16.7 ms for each

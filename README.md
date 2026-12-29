@@ -14,7 +14,7 @@ Play old games on your Fire TV Stick, with real controllers, alone or with a fri
 - **Search.** Type a few letters and the games show up right away. You can search for a game,
   a console, a type of game, a company or a year.
 - **Get games from your own store.** Put games into a folder in your Google Drive. On the TV you see them in the
-  Store. One press downloads a game, and you can play it.
+  Store. One press downloads a game, and you can play it. (For this you [build the app yourself](#build-the-app-yourself).)
 - **Clean up in My Games.** See all games on your TV and how much space they need. Delete the ones you don't
   play any more.
 - **Continue where you stopped.** The app saves your game when you leave.
@@ -41,86 +41,54 @@ Play old games on your Fire TV Stick, with real controllers, alone or with a fri
 
 - A Fire TV Stick with Fire OS 6 or newer. We tested on a Fire TV Stick (3rd gen) with Fire OS 7.
   Sticks with Vega OS can't run it.
-- A Windows, Mac or Linux computer on the same Wi-Fi as the stick.
 - A game controller. The Fire TV remote can open games, but you need a controller to play them.
+- A Windows, Mac or Linux computer on the same Wi-Fi, to copy your games to the stick.
 
 ## How to install
 
-There is no ready-made app file to download yet, so you build the app on your computer.
-You do steps 1 to 4 only once.
+**[⬇ Download Khel.apk](https://github.com/Maitreya444/Fire-Tv-Emulator/releases/latest/download/Khel.apk)**: the
+ready-made app for your Fire TV Stick. You don't have to build anything.
 
-### Step 1: Install the tools
+### Step 1: Allow new apps on the TV
 
-1. Install [Git](https://git-scm.com/downloads).
-2. Install [Android Studio](https://developer.android.com/studio).
-3. Open Android Studio. Go to **More Actions → SDK Manager → SDK Tools**.
-4. Tick **NDK (Side by side)** and **CMake**. Press **Apply**.
+1. Get the free app **Downloader** from the Amazon Appstore on your TV.
+2. Go to **Settings → My Fire TV → About**. Press the middle button on your stick's name **7 times**.
+   This opens a hidden menu.
+3. Go back one step. Open **Developer options → Install unknown apps**, and turn on **Downloader**.
+   (On Fire OS 6: turn on **Apps from Unknown Sources**.)
 
-We used NDK 27.0.12077973 and CMake 3.22.1. If a newer version gives errors, tick
-**Show Package Details** and choose these.
+### Step 2: Install Khel
 
-### Step 2: Get the code
+1. Open **Downloader** and type this address:
 
-Open PowerShell (on Mac or Linux: Terminal) and type:
-
-```powershell
-git clone --recurse-submodules --shallow-submodules https://github.com/Maitreya444/Fire-Tv-Emulator.git
-cd Fire-Tv-Emulator
+```
+github.com/Maitreya444/Fire-Tv-Emulator/releases/latest/download/Khel.apk
 ```
 
-Now open the `Fire-Tv-Emulator` folder in Android Studio. Wait until it has finished loading.
+2. When it is downloaded, choose **Install**, then **Open**.
+3. If Khel asks to use your files, choose **Allow**. It needs this to find your games.
 
-### Step 3: Build the emulators
+Is there a new version? Do step 2 again. Your games and saves stay.
 
-An emulator is the part that acts like the old console. In PowerShell, inside the
-`Fire-Tv-Emulator` folder, type:
+### Step 3: Add your games
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\build-cores.ps1
-```
+The app comes without games. You copy your own games to the stick with a computer on the same Wi-Fi.
 
-On Mac or Linux, type `./scripts/build-cores.sh` instead.
-
-This takes a few minutes. It is done when you can type again and there is no error.
-
-### Step 4: Connect to the stick
-
-On the TV:
-
-1. Go to **Settings → My Fire TV → About**.
-2. Press the middle button on your stick's name **7 times**. This opens a hidden menu.
-3. Go back one step and open **Developer options**. Turn on **ADB debugging**.
-4. Go to **About → Network** and write down the **IP address**. It looks like `192.168.1.20`.
-
-On the computer, in PowerShell (use your own IP address):
+1. On the TV, open **Settings → My Fire TV → Developer options** and turn on **ADB debugging**.
+2. Go to **Settings → My Fire TV → About → Network** and write down the **IP address**. It looks like `192.168.1.20`.
+3. On the computer, get Google's [Platform Tools](https://developer.android.com/tools/releases/platform-tools)
+   and unzip them. Open PowerShell in that folder.
+4. Type this, with your own IP address and your own games folder (on Mac or Linux: `./adb`):
 
 ```powershell
-$env:Path += ";$env:LOCALAPPDATA\Android\Sdk\platform-tools"
-adb connect 192.168.1.20:5555
+.\adb connect 192.168.1.20:5555
+.\adb shell mkdir -p /sdcard/Khel/Games
+.\adb push "C:\MyGames\." /sdcard/Khel/Games/
 ```
 
-The TV asks if this is OK. Choose **Allow**.
+The first time, the TV asks if this is OK. Choose **Allow**, and type the last two lines again.
 
-> If it says `adb` is not found, look in **Android Studio → SDK Manager** for the "Android SDK Location".
-> `adb` is in the `platform-tools` folder there.
-
-### Step 5: Put the app on the stick
-
-In Android Studio, pick your Fire TV Stick in the list at the top, then press the green **Run** button.
-The app opens on your TV. If it asks to use your files, choose **Allow**. It needs this to find your games.
-
-### Step 6: Add your games
-
-There are two ways: from your computer, as here, or with [your own store](#your-own-store).
-
-On the computer, in PowerShell (use your own games folder):
-
-```powershell
-adb shell mkdir -p /sdcard/Khel/Games
-adb push "C:\MyGames\." /sdcard/Khel/Games/
-```
-
-Then, in the app on the TV, go to **Settings → Look for new games**.
+5. In Khel on the TV, go to **Settings → Look for new games**.
 
 - **Files that work:** `.nes` `.sfc` `.smc` `.gb` `.gbc` `.md` `.gen` `.bin` `.sms` `.gg`, and `.zip` files
   with one of these inside.
@@ -164,8 +132,9 @@ through a large folder. After that it opens right away.
 **No space left?** Open **My Games**. You see how much space your games need. Open a game and choose
 **Delete from this TV**. Your saved game stays. So if you download the game again, you can continue where you stopped.
 
-**Switch it on (only once):** you put a small script into your Google account. [store/README.md](store/README.md)
-shows you how, step by step. Without it, the app works as before, and shows no Store.
+**Switch it on (only once):** you put a small script into your Google account, and
+[build the app yourself](#build-the-app-yourself). [store/README.md](store/README.md) shows you how, step by step.
+The ready-made app has no Store, because the Store is only for you.
 
 > Your store's address and password are inside the app file you build. Whoever gets this file can download the
 > games in that folder. So don't put it on the internet.
@@ -187,7 +156,7 @@ Khel doesn't send your voice. Stay on the phone to talk.
 
 **Both of you need:**
 
-- A Fire TV Stick with the same version of Khel.
+- A Fire TV Stick with the same version of Khel. The ready-made app is fine for both.
 - The same game file. Khel tells you if the files are different.
 - A controller, and good internet.
 
@@ -198,10 +167,13 @@ Khel doesn't send your voice. Stay on the phone to talk.
 - Your two TVs talk to each other directly. So your friend's TV learns the internet address of your home.
   Play only with people you trust.
 
-### Switch it on (only once)
+The ready-made app can do this right away. The two TVs find each other through our small free server. It is for
+everybody. If too many people use it on one day, playing online stops until the next day.
 
-The two TVs need a small server to find each other. You make your own. It is free and needs no credit card.
-Only one of you has to do this.
+### Your own server
+
+Do you [build the app yourself](#build-the-app-yourself)? Then you make your own small server. It is free and needs
+no credit card. Only one of you has to do this.
 
 1. Make a free account at [Cloudflare](https://dash.cloudflare.com/sign-up).
 2. Install [Node.js](https://nodejs.org/).
@@ -225,10 +197,78 @@ khel.server=https://khel-rooms.your-name.workers.dev
 
    A new address can need a few minutes before it works.
 
-6. Put the app on both sticks again (step 5 of "How to install").
+6. Put the app you built on both sticks (build step 5).
 
 Without this, the app works as before, and shows nothing about playing online.
 [server/README.md](server/README.md) tells you more.
+
+## Build the app yourself
+
+You only need this to change the app, or if you want [your own store](#your-own-store): the ready-made app has none.
+You do steps 1 to 4 only once.
+
+### Build step 1: Install the tools
+
+1. Install [Git](https://git-scm.com/downloads).
+2. Install [Android Studio](https://developer.android.com/studio).
+3. Open Android Studio. Go to **More Actions → SDK Manager → SDK Tools**.
+4. Tick **NDK (Side by side)** and **CMake**. Press **Apply**.
+
+We used NDK 27.0.12077973 and CMake 3.22.1. If a newer version gives errors, tick
+**Show Package Details** and choose these.
+
+### Build step 2: Get the code
+
+Open PowerShell (on Mac or Linux: Terminal) and type:
+
+```powershell
+git clone --recurse-submodules --shallow-submodules https://github.com/Maitreya444/Fire-Tv-Emulator.git
+cd Fire-Tv-Emulator
+```
+
+Now open the `Fire-Tv-Emulator` folder in Android Studio. Wait until it has finished loading.
+
+### Build step 3: Build the emulators
+
+An emulator is the part that acts like the old console. In PowerShell, inside the
+`Fire-Tv-Emulator` folder, type:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\build-cores.ps1
+```
+
+On Mac or Linux, type `./scripts/build-cores.sh` instead.
+
+This takes a few minutes. It is done when you can type again and there is no error.
+
+### Build step 4: Connect to the stick
+
+On the TV:
+
+1. Go to **Settings → My Fire TV → About**.
+2. Press the middle button on your stick's name **7 times**. This opens a hidden menu.
+3. Go back one step and open **Developer options**. Turn on **ADB debugging**.
+4. Go to **About → Network** and write down the **IP address**. It looks like `192.168.1.20`.
+
+On the computer, in PowerShell (use your own IP address):
+
+```powershell
+$env:Path += ";$env:LOCALAPPDATA\Android\Sdk\platform-tools"
+adb connect 192.168.1.20:5555
+```
+
+The TV asks if this is OK. Choose **Allow**.
+
+> If it says `adb` is not found, look in **Android Studio → SDK Manager** for the "Android SDK Location".
+> `adb` is in the `platform-tools` folder there.
+
+### Build step 5: Put the app on the stick
+
+In Android Studio, pick your Fire TV Stick in the list at the top, then press the green **Run** button.
+The app opens on your TV. If it asks to use your files, choose **Allow**. It needs this to find your games.
+
+> Do you have the ready-made app on your stick? Uninstall it first: the TV doesn't accept yours as an update of it.
+> The saves in it are deleted then.
 
 ## How the app is built
 

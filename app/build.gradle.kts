@@ -45,8 +45,13 @@ android {
     }
 
     buildTypes {
+        // The app file for everyone. Your store is only for you, so a release never has it.
         release {
             isMinifyEnabled = false
+            // The key of this PC. The same one each time, or a TV refuses to update the app.
+            signingConfig = signingConfigs.getByName("debug")
+            buildConfigField("String", "STORE", "\"\"")
+            buildConfigField("String", "STORE_PASSWORD", "\"\"")
         }
     }
 

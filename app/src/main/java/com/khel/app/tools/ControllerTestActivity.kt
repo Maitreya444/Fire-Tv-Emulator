@@ -1,14 +1,11 @@
 package com.khel.app.tools
 
 import android.app.Activity
-import android.graphics.Color
 import android.os.Bundle
 import android.os.SystemClock
-import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
-import android.widget.LinearLayout
 import android.widget.TextView
 import com.khel.app.R
 import com.khel.app.input.ControllerMapper
@@ -47,22 +44,9 @@ class ControllerTestActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(getColor(R.color.khel_bg))
-            setPadding(64, 64, 64, 64)
-        }
-        flash = View(this).apply { setBackgroundColor(Color.DKGRAY) }
-        text = TextView(this).apply {
-            setTextColor(getColor(R.color.khel_text))
-            textSize = 22f
-            gravity = Gravity.TOP
-            setPadding(64, 0, 0, 0)
-            text = "Press buttons and move the stick on each controller."
-        }
-        root.addView(flash, LinearLayout.LayoutParams(480, 480))
-        root.addView(text, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
-        setContentView(root)
+        setContentView(R.layout.controller_test)
+        flash = findViewById(R.id.testFlash)
+        text = findViewById(R.id.testResults)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -70,9 +54,9 @@ class ControllerTestActivity : Activity() {
         val s = stats.getOrPut(event.deviceId) { Stats(event.device.name) }
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
             s.lastButton = KeyEvent.keyCodeToString(ControllerMapper.keyCodeOf(event)).removePrefix("KEYCODE_")
-            flash.setBackgroundColor(Color.WHITE)
+            flash.isActivated = true
         } else if (event.action == KeyEvent.ACTION_UP) {
-            flash.setBackgroundColor(Color.DKGRAY)
+            flash.isActivated = false
         }
         render()
         return true

@@ -1,7 +1,6 @@
 package com.khel.app.player
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.hardware.input.InputManager
@@ -28,12 +27,16 @@ import com.khel.app.input.ControllerMapper
 import com.khel.app.input.PlayerSlots
 import com.khel.app.input.RetroPad
 import com.khel.app.library.Start
+import com.khel.app.menu.Choice
+import com.khel.app.menu.MenuLine
+import com.khel.app.menu.MessageSheet
 import com.khel.app.online.OnlineGame
 import com.khel.app.online.RoomGame
 import com.khel.app.online.Rooms
 import com.khel.app.online.Seat
-import com.khel.app.settings.ScreenMode
 import com.khel.app.settings.Settings
+import com.khel.app.settings.runaheadLine
+import com.khel.app.settings.screenModeChoices
 import java.text.DateFormat
 import java.util.Date
 import java.util.concurrent.atomic.AtomicBoolean
@@ -59,7 +62,7 @@ class GameActivity : Activity(), InputManager.InputDeviceListener, OnlineGame.Ev
     private lateinit var console: Console
     private lateinit var crc: String
     private var handle = 0L
-    private var menu: AlertDialog? = null
+    private var menu: PauseMenu? = null
     private val ui = Handler(Looper.getMainLooper())
     private var usualPriority = Process.THREAD_PRIORITY_DEFAULT
     private lateinit var renderer: Renderer
@@ -155,7 +158,7 @@ class GameActivity : Activity(), InputManager.InputDeviceListener, OnlineGame.Ev
 
     /** Lets the game run, unless something is still open on top of it. */
     private fun goOn() =
-        NativeEngine.setPaused(handle, menu != null || submenuOpen || online.isConnecting || isFinishing)
+        NativeEngine.setPaused(handle, menu != null || online.isConnecting || isFinishing)
 
     override fun onPause() {
         if (handle != 0L) {
@@ -248,109 +251,121 @@ class GameActivity : Activity(), InputManager.InputDeviceListener, OnlineGame.Ev
     private fun openMenu() {
         if (menu != null || handle == 0L || online.isConnecting) return
         NativeEngine.setPaused(handle, true)
-        val lines = menuLines()
-        val ping = online.status?.roundTripMs?.let { " — online, $it ms" } ?: ""
-        menu = dialog()
-            .setTitle(title() + ping)
-            .setItems(lines.map { it.first }.toTypedArray()) { _, which -> lines[which].second() }
-            .setOnDismissListener {
+        menu = PauseMenu(this, title(), ::menuFacts, ::menuLines).apply {
+            setOnDismissListener {
                 menu = null
                 if (handle != 0L) goOn()
             }
-            .create()
-            .also { gamepadFriendly(it) }
-        menu?.show()
+            show()
+        }
     }
 
-    /** What the pause menu offers, and what each line does. The game of a guest is the host's. */
-    private fun menuLines(): List<Pair<String, () -> Unit>> = buildList {
+    private fun menuFacts(): String {
+        val ping = online.status?.roundTripMs?.let { getString(R.string.pause_online, it) }
+        return listOfNotNull(console.label, ping ?: getString(R.string.pause_paused)).joinToString("  ·  ")
+    }
+
+    /** What the pause menu offers. The game of a guest is the host's. */
+    private fun menuLines(): List<MenuLine> = buildList {
         val together = online.isPlaying
-        add("Resume" to {})
+        add(MenuLine(getString(R.string.pause_resume), R.drawable.ic_play, act = closing {}))
         if (!online.isGuest) {
-            add("Save game" to { chooseSlot(save = true) })
-            add("Load game" to { chooseSlot(save = false) })
+            add(MenuLine(getString(R.string.pause_save), R.drawable.ic_save, choices = { slots(SAVE_SLOTS, ::saveTo) }))
+            val saved = savedAt().keys
+            add(
+                MenuLine(
+                    getString(R.string.pause_load), R.drawable.ic_load,
+                    about = if (saved.isEmpty()) getString(R.string.pause_nothing_saved) else null,
+                    choices = { slots(saved, ::loadFrom) },
+                ),
+            )
         }
-        add("Screen size: ${settings.screenMode(console, crc).label}" to ::chooseScreenMode)
+        add(
+            MenuLine(
+                getString(R.string.screen_size), R.drawable.ic_screen, getString(settings.screenMode(console, crc).label),
+                getString(R.string.pause_screen_about), choices = ::screenModes,
+            ),
+        )
         if (!together) {
             if (intent.getBooleanExtra(EXTRA_CAN_BE_ONLINE, false)) {
-                add(getString(R.string.play_online) to { online.invite() })
+                add(
+                    MenuLine(
+                        getString(R.string.play_online), R.drawable.ic_friends_button,
+                        about = getString(R.string.pause_online_about), act = closing { online.invite() },
+                    ),
+                )
             }
-            add("Run-ahead: ${if (settings.runahead) "On" else "Off"}" to {
-                settings.runahead = !settings.runahead
-                NativeEngine.setRunahead(handle, settings.runahead)
-            })
-            add("Swap players" to {
-                players.swap()
-                mapper.swapPlayers()
-                toast("Players swapped")
-            })
+            add(
+                runaheadLine(settings) {
+                    settings.runahead = it
+                    NativeEngine.setRunahead(handle, it)
+                },
+            )
+            add(
+                MenuLine(
+                    getString(R.string.pause_swap), R.drawable.ic_swap, about = getString(R.string.pause_swap_about),
+                    act = closing {
+                        players.swap()
+                        mapper.swapPlayers()
+                        toast(getString(R.string.pause_swapped))
+                    },
+                ),
+            )
         }
         if (!online.isGuest) {
-            add("Restart game" to { NativeEngine.reset(handle) })
-            if (together) add("Play on alone" to { online.leave() })
+            add(MenuLine(getString(R.string.pause_restart), R.drawable.ic_restart, act = closing { NativeEngine.reset(handle) }))
+            if (together) add(MenuLine(getString(R.string.pause_alone), R.drawable.ic_alone, act = closing { online.leave() }))
         }
-        add("Quit" to ::finish)
+        add(MenuLine(getString(R.string.pause_quit), R.drawable.ic_quit, act = closing(::finish)))
     }
 
-    private var submenuOpen = false
+    /** Does something and goes back to the game. In this order: some of it keeps the game paused. */
+    private fun closing(act: () -> Unit): () -> Unit = {
+        act()
+        menu?.dismiss()
+    }
 
-    private fun chooseSlot(save: Boolean) {
-        val info = NativeEngine.slotInfo(handle).lineSequence().filter { it.isNotBlank() }.map { it.split('\t') }
-            .associate { it[0].toInt() to (if (it[1] == "1") it[2].toLong() else 0L) }
-        val slots = if (save) (1..4).toList() else (0..4).toList()
-        val labels = slots.map { slot ->
-            val name = if (slot == 0) "Auto save" else "Slot $slot"
-            val at = info[slot] ?: 0L
-            if (at > 0) "$name — ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(at))}"
-            else "$name — empty"
-        }.toTypedArray()
-        submenuOpen = true
-        dialog()
-            .setTitle(if (save) "Save to" else "Load from")
-            .setItems(labels) { _, which -> if (save) saveTo(slots[which]) else loadFrom(slots[which]) }
-            .setOnDismissListener {
-                submenuOpen = false
-                goOn()
-            }
-            .create().also { gamepadFriendly(it) }.show()
+    /** When each slot was saved. Those without a saved game aren't in it. */
+    private fun savedAt(): Map<Int, Long> =
+        NativeEngine.slotInfo(handle).lineSequence().filter { it.isNotBlank() }.map { it.split('\t') }
+            .filter { it[1] == "1" }.associate { it[0].toInt() to it[2].toLong() }
+
+    private fun slots(which: Iterable<Int>, choose: (Int) -> Unit): List<Choice> {
+        val savedAt = savedAt()
+        return which.map { slot ->
+            Choice(
+                if (slot == 0) getString(R.string.slot_auto) else getString(R.string.slot, slot),
+                savedAt[slot]?.let { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it)) }
+                    ?: getString(R.string.slot_empty),
+                picture = repo.thumbnail(crc, slot),
+                choose = closing { choose(slot) },
+            )
+        }
     }
 
     private fun saveTo(slot: Int) {
         val h = handle
         Thread {
             val error = NativeEngine.saveSlot(h, slot)
-            runOnUiThread { toast(error ?: "Saved to slot $slot") }
+            runOnUiThread { toast(error ?: getString(R.string.pause_saved, slot)) }
         }.start()
     }
 
     private fun loadFrom(slot: Int) {
         val result = NativeEngine.loadSlot(handle, slot)
         when {
-            result == "OK" -> toast("Loaded")
+            result == "OK" -> toast(getString(R.string.pause_loaded))
             result.startsWith("OK:") -> toast(result.removePrefix("OK:"))
             else -> toast(result.removePrefix("ERR:"))
         }
     }
 
-    private fun chooseScreenMode() {
-        val modes = ScreenMode.entries
-        val labels = (listOf("Use default") + modes.map { it.label }).toTypedArray()
-        val current = settings.gameScreenMode(crc)
-        val checked = if (current == null) 0 else modes.indexOf(current) + 1
-        submenuOpen = true
-        dialog()
-            .setTitle("Screen size for this game")
-            .setSingleChoiceItems(labels, checked) { d, which ->
-                settings.setGameScreenMode(crc, if (which == 0) null else modes[which - 1])
-                applyScreenSettings()  // changes live behind the menu
-                d.dismiss()
-            }
-            .setOnDismissListener {
-                submenuOpen = false
-                goOn()
-            }
-            .create().also { gamepadFriendly(it) }.show()
-    }
+    /** The menu stays open, and the game behind it changes at once. */
+    private fun screenModes(): List<Choice> =
+        screenModeChoices(settings.gameScreenMode(crc), settings.usualScreenMode(console)) {
+            settings.setGameScreenMode(crc, it)
+            applyScreenSettings()
+        }
 
     // ---- online play ----------------------------------------------------------------
 
@@ -366,7 +381,8 @@ class GameActivity : Activity(), InputManager.InputDeviceListener, OnlineGame.Ev
     override fun onEnded(why: String) {
         if (online.isGuest) return showErrorAndClose(why, title())
         toast(getString(R.string.online_play_on, why))
-        if (!submenuOpen) openMenu()  // so the game doesn't go on without anybody
+        // So the game doesn't go on without anybody. A menu that is open now offers other things.
+        menu?.refresh() ?: openMenu()
     }
 
     // ---- helpers --------------------------------------------------------------------
@@ -385,38 +401,10 @@ class GameActivity : Activity(), InputManager.InputDeviceListener, OnlineGame.Ev
     @Suppress("UNUSED_PARAMETER")
     private fun coreOptions(console: Console): Array<String> = emptyArray()
 
-    private fun dialog() = AlertDialog.Builder(this, R.style.Theme_Khel_Dialog)
-
-    /** Lets a controller's A (confirm) and B (back) buttons work in dialogs. */
-    private fun gamepadFriendly(d: AlertDialog) {
-        d.setOnKeyListener { _, keyCode, event ->
-            if (event.action != KeyEvent.ACTION_UP) return@setOnKeyListener keyCode == KeyEvent.KEYCODE_BUTTON_A ||
-                keyCode == KeyEvent.KEYCODE_BUTTON_B
-            when (keyCode) {
-                KeyEvent.KEYCODE_BUTTON_A -> {
-                    val list = d.listView
-                    val pos = list?.selectedItemPosition ?: -1
-                    if (list != null && pos >= 0) list.performItemClick(list.selectedView, pos, list.getItemIdAtPosition(pos))
-                    true
-                }
-                KeyEvent.KEYCODE_BUTTON_B -> {
-                    d.cancel()
-                    true
-                }
-                else -> false
-            }
-        }
-    }
-
     private fun title() = intent.getStringExtra(EXTRA_TITLE) ?: "Paused"
 
-    private fun showErrorAndClose(message: String, title: String = "Can't play") {
-        dialog().setTitle(title).setMessage(message)
-            .setPositiveButton("OK") { _, _ -> finish() }
-            .setOnCancelListener { finish() }
-            .show()
-            .getButton(AlertDialog.BUTTON_POSITIVE).requestFocus()  // or the first press only does this
-    }
+    private fun showErrorAndClose(message: String, title: String = getString(R.string.cant_play)) =
+        MessageSheet(this, title, message, ::finish).show()
 
     private fun toast(text: String) =
         Toast.makeText(this, text, if (text.length > 30) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
@@ -454,6 +442,7 @@ class GameActivity : Activity(), InputManager.InputDeviceListener, OnlineGame.Ev
     companion object {
         private const val PICTURE_WIDTH = 1280
         private const val PICTURE_HEIGHT = 720
+        private val SAVE_SLOTS = 1..4  // 0 is the auto save
 
         private const val EXTRA_PATH = "path"
         private const val EXTRA_CONSOLE = "console"

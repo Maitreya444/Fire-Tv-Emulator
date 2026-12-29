@@ -11,11 +11,12 @@ khel/
 │     │  ├─ KhelApp.kt            keeps controllers awake while the app is showing
 │     │  ├─ MainActivity.kt       the library screen
 │     │  ├─ library/              what is on it (Library), tabs, shelves, search, pictures, play sheet
+│     │  ├─ menu/                 what Settings and the pause menu are made of: MenuView, sheets
 │     │  ├─ online/               play with a friend: room server, code sheet, page to type a code
 │     │  ├─ data/                 Games: consoles, scanning, files. GameInfo: genre, year, players
 │     │  ├─ input/                RetroPad bits, ControllerMapper, PlayerSlots, BluetoothWaker, HidService
-│     │  ├─ player/GameActivity   game screen, GL thread, pause menu
-│     │  ├─ settings/             screen size (game → console → default), run-ahead, their menu
+│     │  ├─ player/               GameActivity: game screen, GL thread. PauseMenu
+│     │  ├─ settings/             screen size (game → console → default), run-ahead, the Settings page
 │     │  └─ tools/                controller / lag test
 │     ├─ cpp/                     Android-only C++
 │     │  ├─ jni_bridge.cpp        the only C++ ← Kotlin door
@@ -90,6 +91,13 @@ The order of the results:
 4. titles with it inside a word ("man" → Batman)
 
 Accents, apostrophes, spaces and a leading "The" don't matter, and "3" also finds "III".
+
+### Menus
+
+`MenuView` shows the lines of a menu, and next to them the choices of the line you are on. Settings (a page of
+the library) and the pause menu only hand it a list of `MenuLine`s, and make a new list after everything the
+player chooses. So a value on the screen is always the real one. What covers the whole screen is a `Sheet`.
+Android's own dialogs are not used: they look different on every device.
 
 ## Threads
 
@@ -289,8 +297,8 @@ The measuring itself slowed the stick down. Without it, an SNES game left out ab
 
 ## Known gaps
 
-- Online play was tried between a virtual TV and a PC. Never on a stick, never between two real homes, and
-  never through Cloudflare's relay.
+- Online play was tried between a virtual TV and a PC, also through the real server at Cloudflare. Never on
+  a stick, never between two real homes, and never through Cloudflare's relay.
 - Online play is for NES only (`Rooms.canPlay`). The other cores must first show that two of them stay in step.
 - An online guest loads the host's state into the core, and cores don't expect states made to harm them.
   The key keeps strangers out, but play only with people you trust.

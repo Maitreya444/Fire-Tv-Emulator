@@ -1,14 +1,12 @@
 package com.khel.app.library
 
-import android.app.Dialog
 import android.content.Context
 import android.os.Bundle
-import android.view.KeyEvent
 import android.view.View
 import android.widget.TextView
 import com.khel.app.R
 import com.khel.app.data.Game
-import com.khel.app.input.ControllerMapper
+import com.khel.app.menu.Sheet
 import java.io.File
 
 /** The ways to start a game: go on where you stopped, start again, or with a friend at another TV. */
@@ -23,7 +21,7 @@ class PlaySheet(
     private val pictures: PictureLoader,
     private val ways: Set<Start>,
     private val play: (Start) -> Unit,
-) : Dialog(context, R.style.Theme_Khel_PlaySheet) {
+) : Sheet(context) {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -50,14 +48,6 @@ class PlaySheet(
         findViewById<View>(buttons.getValue(ways.min())).requestFocus()
         val picture = screenshot.takeIf { it.exists() } ?: game.coverPath?.let(::File)
         pictures.show(findViewById(R.id.sheetPicture), picture, SCREENSHOT_WIDTH_PX)
-    }
-
-    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (ControllerMapper.keyCodeOf(event) == KeyEvent.KEYCODE_BUTTON_START) {
-            if (event.repeatCount == 0) currentFocus?.performClick()
-            return true
-        }
-        return super.onKeyDown(keyCode, event)
     }
 
     private companion object {

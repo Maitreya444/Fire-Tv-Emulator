@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Over the game: dark where the menu is, and the game shines through on the right. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:angle="0"
+        android:centerColor="#F0141414"
+        android:centerX="0.6"
+        android:endColor="#C4141414"
+        android:startColor="#FA141414" />
+</shape>

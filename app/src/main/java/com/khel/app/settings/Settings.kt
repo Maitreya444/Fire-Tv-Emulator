@@ -1,14 +1,15 @@
 package com.khel.app.settings
 
 import android.content.Context
+import com.khel.app.R
 import com.khel.app.data.Console
 
 /** Matches khel::ScreenMode in engine/include/khel/viewport.h. */
-enum class ScreenMode(val id: Int, val label: String) {
-    ORIGINAL(0, "Original"),
-    STRETCH(1, "Stretch"),
-    WIDE(2, "Wide"),
-    ZOOM(3, "Zoom");
+enum class ScreenMode(val id: Int, val label: Int, val about: Int) {
+    ORIGINAL(0, R.string.mode_original, R.string.mode_original_about),
+    STRETCH(1, R.string.mode_stretch, R.string.mode_stretch_about),
+    WIDE(2, R.string.mode_wide, R.string.mode_wide_about),
+    ZOOM(3, R.string.mode_zoom, R.string.mode_zoom_about);
 
     companion object {
         fun fromId(id: Int): ScreenMode? = entries.firstOrNull { it.id == id }
@@ -23,7 +24,10 @@ class Settings(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
     fun screenMode(console: Console, crc: String): ScreenMode =
-        gameScreenMode(crc) ?: consoleScreenMode(console) ?: defaultScreenMode(console)
+        gameScreenMode(crc) ?: usualScreenMode(console)
+
+    /** For the games of this console that have no choice of their own. */
+    fun usualScreenMode(console: Console): ScreenMode = consoleScreenMode(console) ?: defaultScreenMode(console)
 
     fun defaultScreenMode(console: Console? = null): ScreenMode {
         val stored = ScreenMode.fromId(prefs.getInt("screen.default", -1))

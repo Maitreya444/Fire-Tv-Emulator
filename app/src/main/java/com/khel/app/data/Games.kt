@@ -71,8 +71,9 @@ class GameRepository(private val context: Context) {
         saveDir.listFiles { f -> f.name.endsWith(AUTO_SAVE) }.orEmpty()
             .associate { it.name.removeSuffix(AUTO_SAVE) to it.lastModified() }
 
-    fun thumbnail(game: Game, slot: Int): File =
-        File(saveDir, if (slot == 0) "${game.crc}.auto.bmp" else "${game.crc}.slot$slot.bmp")
+    /** The picture of a saved game. Slot 0: the auto save. */
+    fun thumbnail(crc: String, slot: Int): File =
+        File(saveDir, if (slot == 0) "$crc.auto.bmp" else "$crc.slot$slot.bmp")
 
     companion object {
         /** How the name of an auto save ends; see save_store.h. */

@@ -29,6 +29,7 @@ import com.khel.app.library.ShelfAdapter
 import com.khel.app.library.Start
 import com.khel.app.library.TabBar
 import com.khel.app.library.alignAtStart
+import com.khel.app.menu.MenuView
 import com.khel.app.online.OnlineScreen
 import com.khel.app.online.Rooms
 import com.khel.app.player.GameActivity
@@ -43,17 +44,18 @@ import java.io.File
 class MainActivity : Activity() {
 
     private lateinit var repo: GameRepository
-    private lateinit var settingsMenu: SettingsMenu
     private lateinit var tabs: TabBar
     private lateinit var shelves: VerticalGridView
     private lateinit var shelfAdapter: ShelfAdapter
     private lateinit var picture: ImageView
     private lateinit var searchScreen: SearchScreen
     private lateinit var onlineScreen: OnlineScreen
+    private lateinit var settingsScreen: MenuView
     private val pictures = PictureLoader()
     private val ui = Handler(Looper.getMainLooper())
 
     private var games: List<Game> = emptyList()
+    private var isLooking = false
     private var search = GameSearch(emptyList())
     private var lastPlayed: Map<String, Long> = emptyMap()
     private var library = library()  // needs the ones above
@@ -65,7 +67,6 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         repo = GameRepository(this)
-        settingsMenu = SettingsMenu(this, Settings(this), ::lookForGames)
         tabs = findViewById(R.id.tabs)
         picture = findViewById(R.id.picture)
         shelves = findViewById(R.id.shelves)
@@ -76,6 +77,9 @@ class MainActivity : Activity() {
         searchScreen.setUp(pictures, ::facts, ::play)
         onlineScreen = findViewById(R.id.online)
         onlineScreen.setUp { game, seat -> startActivity(GameActivity.joinIntent(this, game, seat)) }
+        settingsScreen = findViewById(R.id.settings)
+        val settings = SettingsMenu(this, Settings(this), gameCount = { games.size.takeUnless { isLooking } }, ::lookForGames)
+        settingsScreen.setUp(pictures, settings::lines)
 
         if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
             checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
@@ -120,6 +124,8 @@ class MainActivity : Activity() {
     // ---- games and pages -------------------------------------------------------
 
     private fun lookForGames() {
+        if (isLooking) return
+        isLooking = true
         if (games.isEmpty()) showText(getString(R.string.looking), "", "")
         Thread {
             // Slow, so not on the UI thread.
@@ -132,24 +138,29 @@ class MainActivity : Activity() {
     private fun library() = Library(games, lastPlayed, Rooms.exist)
 
     private fun setGames(found: List<Game>, search: GameSearch) {
+        isLooking = false
         games = found
         this.search = search
-        openPage = null
         lastPlayed = repo.lastPlayed()
         library = library()
-        makeTabs()
         shelves.visibility = if (found.isEmpty()) View.INVISIBLE else View.VISIBLE  // so you can't get lost in it
         if (found.isEmpty()) {
-            showPage(Page.Home)
-            shelfAdapter.show(emptyList(), keepPlaces = false)
             shown = null
             picture.setImageBitmap(null)
             showText(getString(R.string.no_games), getString(R.string.no_games_hint, repo.sharedGamesDir), "")
-            tabs.requestFocus()
-        } else {
-            open(Page.Home)
-            shelves.requestFocus()
         }
+        if (openPage == Page.Settings) {
+            // Whoever asked for this stays here, and sees how many there are.
+            val wasInTabs = tabs.hasFocus()
+            makeTabs()
+            if (wasInTabs) tabs.requestFocus()
+            settingsScreen.refresh()
+            return
+        }
+        openPage = null
+        makeTabs()
+        open(Page.Home)
+        if (found.isEmpty()) tabs.requestFocus() else shelves.requestFocus()
     }
 
     private fun makeTabs() {
@@ -157,6 +168,7 @@ class MainActivity : Activity() {
         for (page in library.pages) {
             addTab(page.label) { open(page); focusContents() }.apply {
                 tag = page
+                isSelected = page == openPage
                 if (page == Page.Search) showAsIcon(R.drawable.ic_search)
                 if (page == Page.Online) showAsIcon(R.drawable.ic_friends)
                 // Moving onto a tab opens it, but not every tab you pass on the way.
@@ -166,7 +178,6 @@ class MainActivity : Activity() {
                 }
             }
         }
-        addTab(getString(R.string.settings)) { settingsMenu.open() }
     }
 
     private fun TextView.showAsIcon(icon: Int) {
@@ -195,6 +206,7 @@ class MainActivity : Activity() {
             return searchScreen.open(search, search.youMayLike(lastPlayed, seed = today))
         }
         if (page == Page.Online) return onlineScreen.open(games)
+        if (page == Page.Settings) return settingsScreen.open()
         val contents = library.shelves(page)
         shelfAdapter.show(contents, keepPlaces = false)
         shelves.selectedPosition = 0
@@ -203,7 +215,7 @@ class MainActivity : Activity() {
 
     /** Some pages have a screen that takes the place of the shelves and of the game above them. */
     private fun showPage(page: Page) {
-        val views = mapOf(R.id.search to Page.Search, R.id.online to Page.Online)
+        val views = mapOf(R.id.search to Page.Search, R.id.online to Page.Online, R.id.settings to Page.Settings)
         for ((id, its) in views) findViewById<View>(id).visibility = if (page == its) View.VISIBLE else View.GONE
         for (id in listOf(R.id.pictureArea, R.id.shelvesArea)) {
             findViewById<View>(id).visibility = if (page in views.values) View.GONE else View.VISIBLE
@@ -214,6 +226,7 @@ class MainActivity : Activity() {
         when (openPage) {
             Page.Search -> searchScreen.focusKeys()
             Page.Online -> onlineScreen.focusKeys()
+            Page.Settings -> settingsScreen.focusLines()
             else -> shelves.requestFocus()
         }
     }
@@ -225,7 +238,7 @@ class MainActivity : Activity() {
         if (now == lastPlayed) return
         lastPlayed = now
         library = library()
-        if (page == Page.Search || page == Page.Online) return  // what you typed stays
+        if (page == Page.Search || page == Page.Online || page == Page.Settings) return  // no shelves; what you typed stays
         val shelf = shelfAdapter.shelves.getOrNull(shelves.selectedPosition)?.title
         val contents = library.shelves(page)
         shelfAdapter.show(contents, keepPlaces = true)
@@ -285,7 +298,7 @@ class MainActivity : Activity() {
         val start = { way: Start -> startActivity(GameActivity.intent(this, game, way)) }
         // Nothing to choose: play.
         if (ways.size == 1) return start(ways.first())
-        PlaySheet(this, game, facts(game), repo.thumbnail(game, 0), pictures, ways, start).show()
+        PlaySheet(this, game, facts(game), repo.thumbnail(game.crc, 0), pictures, ways, start).show()
     }
 
     // ---- keys ------------------------------------------------------------------
@@ -299,17 +312,14 @@ class MainActivity : Activity() {
             if (event.repeatCount == 0) currentFocus?.let { it.post { it.performClick() } }
             return true
         }
-        // Opens when MENU is let go: a window opened while it is down never gets the keys.
-        if (keyCode == KeyEvent.KEYCODE_MENU) return true
-        return super.onKeyDown(keyCode, event)
-    }
-
-    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode == KeyEvent.KEYCODE_MENU) {
-            if (!event.isCanceled) settingsMenu.open()
+            if (event.repeatCount == 0 && openPage != null) {
+                open(Page.Settings)
+                focusContents()
+            }
             return true
         }
-        return super.onKeyUp(keyCode, event)
+        return super.onKeyDown(keyCode, event)
     }
 
     /** Back goes up to the tabs, then to Home, and only then leaves the app. */
@@ -318,6 +328,7 @@ class MainActivity : Activity() {
         when {
             searchScreen.hasFocus() -> if (!searchScreen.goBack()) tabs.requestFocus()
             onlineScreen.hasFocus() -> tabs.requestFocus()
+            settingsScreen.hasFocus() -> if (!settingsScreen.goBack()) tabs.requestFocus()
             shelves.hasFocus() -> {
                 shelves.selectedPosition = 0
                 tabs.requestFocus()

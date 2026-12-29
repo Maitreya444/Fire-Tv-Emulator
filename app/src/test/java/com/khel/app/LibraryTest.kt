@@ -24,15 +24,15 @@ class LibraryTest {
 
     @Test
     fun oneTabForEachConsoleWithGames() {
-        assertEquals(listOf("Search", "Home", "NES", "SNES", "Genres"), Library(games, emptyMap()).pages.map { it.label })
-        assertEquals(emptyList<Page>(), Library(emptyList(), emptyMap()).pages)
+        assertEquals(listOf("Search", "Home", "NES", "SNES", "Genres", "Settings"), Library(games, emptyMap()).pages.map { it.label })
+        assertEquals(listOf(Page.Home, Page.Settings), Library(emptyList(), emptyMap()).pages)
     }
 
     @Test
     fun playingWithAFriendNeedsAServer() {
         val pages = Library(games, emptyMap(), online = true).pages
         assertEquals(listOf(Page.Search, Page.Online, Page.Home), pages.take(3))
-        assertEquals(emptyList<Page>(), Library(emptyList(), emptyMap(), online = true).pages)
+        assertEquals(listOf(Page.Home, Page.Settings), Library(emptyList(), emptyMap(), online = true).pages)
     }
 
     @Test

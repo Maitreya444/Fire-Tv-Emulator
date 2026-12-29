@@ -21,9 +21,11 @@ Play old games on your Fire TV Stick, with real controllers, alone or with a fri
 
 ![Searching for "mario"](docs/screenshots/search.jpg)
 
-| Pick a type of game | Continue your game | Menu inside a game |
-|---|---|---|
-| ![The Genres screen](docs/screenshots/genres.jpg) | ![Continue or start again](docs/screenshots/continue.jpg) | ![The pause menu](docs/screenshots/game-menu.jpg) |
+| Pick a type of game | Continue your game |
+|---|---|
+| ![The Genres screen](docs/screenshots/genres.jpg) | ![Continue or start again](docs/screenshots/continue.jpg) |
+| **Menu inside a game** | **Settings** |
+| ![The menu inside a game, with pictures of saved games](docs/screenshots/game-menu.jpg) | ![The Settings page](docs/screenshots/settings.jpg) |
 
 **There are no games in this project.** You add your own. Please use only games you are allowed to use.
 
@@ -186,6 +188,8 @@ cd ..
 ```
 khel.server=https://khel-rooms.your-name.workers.dev
 ```
+
+   A new address can need a few minutes before it works.
 
 6. Put the app on both sticks again (step 5 of "How to install").
 

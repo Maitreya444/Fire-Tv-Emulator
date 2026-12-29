@@ -1,13 +1,11 @@
 package com.khel.app.online
 
-import android.app.Dialog
 import android.content.Context
 import android.os.Bundle
-import android.view.KeyEvent
 import android.view.View
 import android.widget.TextView
 import com.khel.app.R
-import com.khel.app.input.ControllerMapper
+import com.khel.app.menu.Sheet
 
 /** Covers the game until both players are connected: the code to tell a friend, or what we are waiting for. */
 class OnlineSheet(
@@ -15,7 +13,7 @@ class OnlineSheet(
     private val title: String,
     private val tryAgain: () -> Unit,
     private val giveUp: () -> Unit,
-) : Dialog(context, R.style.Theme_Khel_PlaySheet) {
+) : Sheet(context) {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -40,13 +38,5 @@ class OnlineSheet(
         val tryAgain = findViewById<View>(R.id.onlineTryAgain)
         tryAgain.visibility = if (failed) View.VISIBLE else View.GONE
         (if (failed) tryAgain else findViewById(R.id.onlineCancel)).requestFocus()
-    }
-
-    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (ControllerMapper.keyCodeOf(event) == KeyEvent.KEYCODE_BUTTON_START) {
-            if (event.repeatCount == 0) currentFocus?.performClick()
-            return true
-        }
-        return super.onKeyDown(keyCode, event)
     }
 }

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="48dp"
+    android:paddingEnd="48dp">
+
+    <View
+        android:id="@+id/testFlash"
+        android:layout_width="320dp"
+        android:layout_height="320dp"
+        android:background="@drawable/test_flash" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="320dp"
+        android:layout_marginStart="48dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/controller_test"
+            android:textColor="@color/khel_text"
+            android:textSize="30sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:lineSpacingMultiplier="1.15"
+            android:text="@string/controller_test_how_to"
+            android:textColor="@color/khel_dim"
+            android:textSize="15sp" />
+
+        <TextView
+            android:id="@+id/testResults"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:lineSpacingMultiplier="1.15"
+            android:textColor="@color/khel_text"
+            android:textSize="17sp" />
+    </LinearLayout>
+</LinearLayout>

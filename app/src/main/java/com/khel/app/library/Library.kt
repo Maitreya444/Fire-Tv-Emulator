@@ -32,6 +32,11 @@ sealed interface Page {
     data object Genres : Page {
         override val label = "Genres"
     }
+
+    /** Has a screen of its own too: [com.khel.app.settings.SettingsMenu]. */
+    data object Settings : Page {
+        override val label = "Settings"
+    }
 }
 
 /**
@@ -50,11 +55,12 @@ class Library(
     private val consoles = Console.entries.filter { c -> games.any { it.console == c } }
 
     val pages: List<Page> =
-        if (games.isEmpty()) emptyList()
-        else listOfNotNull(Page.Search, Page.Online.takeIf { online }, Page.Home) + consoles.map(Page::OneConsole) + Page.Genres
+        if (games.isEmpty()) listOf(Page.Home, Page.Settings)
+        else listOfNotNull(Page.Search, Page.Online.takeIf { online }, Page.Home) + consoles.map(Page::OneConsole) +
+            Page.Genres + Page.Settings
 
     fun shelves(page: Page): List<Shelf> = when (page) {
-        Page.Search, Page.Online -> emptyList()
+        Page.Search, Page.Online, Page.Settings -> emptyList()
         Page.Home -> listOf(continuePlaying(games)) + consoles.map { c -> Shelf(c.label, on(c)) } +
             forTwo(games) + byGenre(games)
         is Page.OneConsole -> on(page.console).let { its ->

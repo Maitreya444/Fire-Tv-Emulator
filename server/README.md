@@ -21,7 +21,7 @@ npx wrangler deploy
 ```
 
 The second line opens your browser. Press **Allow** there. The third line ends with the address of your
-server, for example `https://khel-rooms.your-name.workers.dev`.
+server, for example `https://khel-rooms.your-name.workers.dev`. A new address can need a few minutes before it works.
 
 Now tell the app. Open the file `local.properties` in the main folder and add this line, with your address:
 

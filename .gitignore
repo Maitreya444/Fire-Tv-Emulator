@@ -33,3 +33,8 @@ captures/
 # Saves
 *.srm
 *.state
+
+# The room server
+server/node_modules/
+server/.wrangler/
+server/.dev.vars

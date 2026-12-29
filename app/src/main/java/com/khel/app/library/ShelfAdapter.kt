@@ -4,14 +4,12 @@ import android.annotation.SuppressLint
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ImageView
 import android.widget.TextView
 import androidx.leanback.widget.BaseGridView
 import androidx.leanback.widget.HorizontalGridView
 import androidx.recyclerview.widget.RecyclerView
 import com.khel.app.R
 import com.khel.app.data.Game
-import java.io.File
 
 /** The shelves below each other, each with its games side by side. */
 class ShelfAdapter(
@@ -45,7 +43,14 @@ class ShelfAdapter(
     inner class ShelfHolder(view: View) : RecyclerView.ViewHolder(view) {
         private val title: TextView = view.findViewById(R.id.shelfTitle)
         private val cards: HorizontalGridView = view.findViewById(R.id.cards)
-        private val adapter = CardAdapter()
+        private val adapter = CardAdapter(
+            pictures,
+            onFocused = { game, position ->
+                places[title.text.toString()] = position
+                onFocused(game)
+            },
+            onChosen,
+        )
 
         init {
             cards.setRecycledViewPool(sparePictures)
@@ -55,54 +60,13 @@ class ShelfAdapter(
 
         fun bind(shelf: Shelf) {
             title.text = shelf.title
-            adapter.show(shelf)
+            adapter.show(shelf.games)
             cards.selectedPosition = (places[shelf.title] ?: 0).coerceAtMost(shelf.games.size - 1)
         }
     }
 
-    private inner class CardAdapter : RecyclerView.Adapter<CardHolder>() {
-        private var shelf = Shelf("", emptyList())
-
-        @SuppressLint("NotifyDataSetChanged")
-        fun show(shelf: Shelf) {
-            if (shelf == this.shelf) return
-            this.shelf = shelf
-            notifyDataSetChanged()
-        }
-
-        override fun getItemCount() = shelf.games.size
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
-            CardHolder(LayoutInflater.from(parent.context).inflate(R.layout.card, parent, false))
-
-        override fun onBindViewHolder(holder: CardHolder, position: Int) {
-            val game = shelf.games[position]
-            holder.title.text = game.title
-            holder.title.visibility = View.VISIBLE
-            pictures.show(holder.picture, game.coverPath?.let(::File), holder.itemView.layoutParams.width) {
-                holder.title.visibility = View.GONE
-            }
-            holder.itemView.setOnClickListener { onChosen(game) }
-            holder.itemView.setOnFocusChangeListener { card, focused ->
-                val size = if (focused) FOCUSED_SIZE else 1f
-                card.animate().scaleX(size).scaleY(size).setDuration(GROW_MS)
-                if (focused) {
-                    places[shelf.title] = holder.bindingAdapterPosition.coerceAtLeast(0)
-                    onFocused(game)
-                }
-            }
-        }
-    }
-
-    private class CardHolder(view: View) : RecyclerView.ViewHolder(view) {
-        val title: TextView = view.findViewById(R.id.cardTitle)
-        val picture: ImageView = view.findViewById(R.id.cardPicture)
-    }
-
     private companion object {
         const val SPARE_CARDS = 24
-        const val FOCUSED_SIZE = 1.1f
-        const val GROW_MS = 120L
     }
 }
 

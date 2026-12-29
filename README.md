@@ -11,9 +11,13 @@ Play old games on your Fire TV Stick, with real controllers, alone or with a fri
 - **Play games from 6 consoles:** NES, SNES, Game Boy (and Color), Mega Drive, Master System and Game Gear.
 - **Find games easily.** There are rows for each console, each type of game (platform, shooter,
   racing and more) and games for two players.
+- **Search.** Type a few letters and the games show up right away. You can search for a game,
+  a console, a type of game, a company or a year.
 - **Continue where you stopped.** The app saves your game when you leave.
 - **Play with two controllers.** Bluetooth controllers work.
 - **React fast.** The app is made so the game answers quickly when you press a button.
+
+![Searching for "mario"](docs/screenshots/search.jpg)
 
 | Pick a type of game | Continue your game | Menu inside a game |
 |---|---|---|
@@ -119,6 +123,8 @@ Then, in the app on the TV, go to **Settings → Look for new games**.
 |---|---|
 | Move around | Arrows on the controller or the remote |
 | Open a game | A or START (on the remote: the middle button) |
+| Search | Go to the 🔍 at the top left, press down, and pick letters |
+| Search faster (controller) | X deletes a letter, Y makes a space |
 | Open Settings | MENU on the remote |
 | Open the menu inside a game | START + SELECT together, or HOME on the controller, or BACK |
 | Leave a game | Open the menu, then choose **Quit** |
@@ -171,6 +177,7 @@ Do you write code? [docs/architecture.md](docs/architecture.md) has all the deta
 |---|---|
 | Game library, saves, two controllers | Works on a real Fire TV Stick |
 | NES, SNES, Game Boy, Mega Drive and Master System games | Work on a real Fire TV Stick |
+| Search | Works in our tests on a computer. Not tried on a real stick yet |
 | Game Gear games | Work in our tests on a computer. Not tried on a real stick yet |
 | Sending games to the stick from a web page | Not made yet |
 

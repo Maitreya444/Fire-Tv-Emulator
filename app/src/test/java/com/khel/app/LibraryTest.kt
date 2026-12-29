@@ -24,7 +24,7 @@ class LibraryTest {
 
     @Test
     fun oneTabForEachConsoleWithGames() {
-        assertEquals(listOf("Home", "NES", "SNES", "Genres"), Library(games, emptyMap()).pages.map { it.label })
+        assertEquals(listOf("Search", "Home", "NES", "SNES", "Genres"), Library(games, emptyMap()).pages.map { it.label })
         assertEquals(emptyList<Page>(), Library(emptyList(), emptyMap()).pages)
     }
 

@@ -11,6 +11,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.text.format.DateUtils
 import android.view.KeyEvent
+import android.view.View
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.leanback.widget.VerticalGridView
@@ -18,10 +19,12 @@ import com.khel.app.data.Game
 import com.khel.app.data.GameRepository
 import com.khel.app.input.ControllerMapper
 import com.khel.app.input.PlayerSlots
+import com.khel.app.library.GameSearch
 import com.khel.app.library.Library
 import com.khel.app.library.Page
 import com.khel.app.library.PictureLoader
 import com.khel.app.library.PlaySheet
+import com.khel.app.library.SearchScreen
 import com.khel.app.library.ShelfAdapter
 import com.khel.app.library.TabBar
 import com.khel.app.library.alignAtStart
@@ -31,8 +34,8 @@ import com.khel.app.settings.SettingsMenu
 import java.io.File
 
 /**
- * The library: a tab for each console and one for genres, the game you are on in
- * large, and below it the shelves. Which games go where is decided by [Library].
+ * The library: a tab for search, each console and genres, the game you are on in large,
+ * and below it the shelves. Which games go where is decided by [Library].
  */
 class MainActivity : Activity() {
 
@@ -42,11 +45,13 @@ class MainActivity : Activity() {
     private lateinit var shelves: VerticalGridView
     private lateinit var shelfAdapter: ShelfAdapter
     private lateinit var picture: ImageView
+    private lateinit var searchScreen: SearchScreen
     private val pictures = PictureLoader()
     private val ui = Handler(Looper.getMainLooper())
 
     private var games: List<Game> = emptyList()
     private var library = Library(emptyList(), emptyMap())
+    private var search = GameSearch(emptyList())
     private var lastPlayed: Map<String, Long> = emptyMap()
     private var openPage: Page? = null
     private var shown: Game? = null
@@ -63,6 +68,8 @@ class MainActivity : Activity() {
         shelfAdapter = ShelfAdapter(pictures, ::showGame, ::play)
         shelves.alignAtStart(0)
         shelves.adapter = shelfAdapter
+        searchScreen = findViewById(R.id.search)
+        searchScreen.setUp(pictures, ::facts, ::play)
 
         if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
             checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
@@ -108,25 +115,30 @@ class MainActivity : Activity() {
     private fun lookForGames() {
         if (games.isEmpty()) showText(getString(R.string.looking), "", "")
         Thread {
-            val found = repo.scan()  // reads files: keep it off the UI thread
-            runOnUiThread { if (!isDestroyed) setGames(found) }
+            // Slow, so not on the UI thread.
+            val found = repo.scan()
+            val search = GameSearch(found)
+            runOnUiThread { if (!isDestroyed) setGames(found, search) }
         }.start()
     }
 
-    private fun setGames(found: List<Game>) {
+    private fun setGames(found: List<Game>, search: GameSearch) {
         games = found
+        this.search = search
         openPage = null
         lastPlayed = repo.lastPlayed()
         library = Library(games, lastPlayed)
         makeTabs()
+        shelves.visibility = if (found.isEmpty()) View.INVISIBLE else View.VISIBLE  // so you can't get lost in it
         if (found.isEmpty()) {
+            showSearch(false)
             shelfAdapter.show(emptyList(), keepPlaces = false)
             shown = null
             picture.setImageBitmap(null)
             showText(getString(R.string.no_games), getString(R.string.no_games_hint, repo.sharedGamesDir), "")
             tabs.requestFocus()
         } else {
-            open(library.pages.first())
+            open(Page.Home)
             shelves.requestFocus()
         }
     }
@@ -134,8 +146,9 @@ class MainActivity : Activity() {
     private fun makeTabs() {
         tabs.removeAllViews()
         for (page in library.pages) {
-            addTab(page.label) { open(page); shelves.requestFocus() }.apply {
+            addTab(page.label) { open(page); focusContents() }.apply {
                 tag = page
+                if (page == Page.Search) showAsIcon(R.drawable.ic_search)
                 // Moving onto a tab opens it, but not every tab you pass on the way.
                 setOnFocusChangeListener { _, focused ->
                     ui.removeCallbacksAndMessages(OPEN_PAGE)
@@ -144,6 +157,13 @@ class MainActivity : Activity() {
             }
         }
         addTab(getString(R.string.settings)) { settingsMenu.open() }
+    }
+
+    private fun TextView.showAsIcon(icon: Int) {
+        contentDescription = text
+        text = ""
+        setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0)
+        setPaddingRelative(paddingStart, 0, paddingStart, 0)
     }
 
     private fun addTab(label: String, onClick: () -> Unit): TextView {
@@ -158,10 +178,27 @@ class MainActivity : Activity() {
         if (page == openPage) return
         openPage = page
         for (i in 0 until tabs.childCount) tabs.getChildAt(i).run { isSelected = tag == page }
+        showSearch(page == Page.Search)
+        if (page == Page.Search) {
+            val today = System.currentTimeMillis() / DateUtils.DAY_IN_MILLIS
+            return searchScreen.open(search, search.youMayLike(lastPlayed, seed = today))
+        }
         val contents = library.shelves(page)
         shelfAdapter.show(contents, keepPlaces = false)
         shelves.selectedPosition = 0
         contents.firstOrNull()?.games?.firstOrNull()?.let(::showGame)
+    }
+
+    /** Search takes the place of the shelves and of the game above them. */
+    private fun showSearch(on: Boolean) {
+        searchScreen.visibility = if (on) View.VISIBLE else View.GONE
+        for (id in listOf(R.id.pictureArea, R.id.shelvesArea)) {
+            findViewById<View>(id).visibility = if (on) View.GONE else View.VISIBLE
+        }
+    }
+
+    private fun focusContents() {
+        if (openPage == Page.Search) searchScreen.focusKeys() else shelves.requestFocus()
     }
 
     /** Playing a game changes which ones were played last. */
@@ -171,6 +208,7 @@ class MainActivity : Activity() {
         if (now == lastPlayed) return
         lastPlayed = now
         library = Library(games, lastPlayed)
+        if (page == Page.Search) return  // what you searched for stays
         val shelf = shelfAdapter.shelves.getOrNull(shelves.selectedPosition)?.title
         val contents = library.shelves(page)
         shelfAdapter.show(contents, keepPlaces = true)
@@ -258,15 +296,15 @@ class MainActivity : Activity() {
     /** Back goes up to the tabs, then to Home, and only then leaves the app. */
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        val home = library.pages.firstOrNull()
         when {
+            searchScreen.hasFocus() -> if (!searchScreen.goBack()) tabs.requestFocus()
             shelves.hasFocus() -> {
                 shelves.selectedPosition = 0
                 tabs.requestFocus()
             }
-            home != null && openPage != home -> {
-                open(home)
-                tabs.openTab?.requestFocus()
+            openPage != null && openPage != Page.Home -> {
+                open(Page.Home)
+                tabs.requestFocus()
             }
             else -> @Suppress("DEPRECATION") super.onBackPressed()
         }

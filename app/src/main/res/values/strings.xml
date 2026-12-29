@@ -10,4 +10,15 @@
     <string name="continue_game">Continue where you stopped</string>
     <string name="start_over">Start from the title screen</string>
     <string name="two_players_hint">For a 2-player game, start from the title screen and choose 2 players there.</string>
+    <string name="search_hint">Search for a game, console, genre or company</string>
+    <string name="key_space">Space</string>
+    <string name="key_delete">Delete</string>
+    <string name="key_clear">Clear</string>
+    <string name="you_may_like">Games you may like</string>
+    <string name="nothing_found">No games found for “%1$s”</string>
+    <string name="nothing_found_hint">Check the spelling, or delete a few letters.</string>
+    <plurals name="games_found">
+        <item quantity="one">%d game found</item>
+        <item quantity="other">%d games found</item>
+    </plurals>
 </resources>

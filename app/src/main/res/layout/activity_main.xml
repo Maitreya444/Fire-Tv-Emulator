@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The library: tabs, then the game you are on, then the shelves. -->
+<!-- The library: tabs, then the game you are on, then the shelves. Or search below the tabs. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
@@ -7,6 +7,7 @@
 
     <!-- Only the upper part of the picture shows: it runs out into the shelves. -->
     <FrameLayout
+        android:id="@+id/pictureArea"
         android:layout_width="440dp"
         android:layout_height="204dp"
         android:layout_gravity="top|end"
@@ -63,47 +64,62 @@
         </LinearLayout>
 
         <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="164dp"
-            android:gravity="center_vertical"
-            android:orientation="vertical"
-            android:paddingStart="48dp"
-            android:paddingEnd="456dp">
-
-            <TextView
-                android:id="@+id/title"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="2"
-                android:textColor="@color/khel_text"
-                android:textSize="30sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/facts"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:ellipsize="end"
-                android:maxLines="2"
-                android:textColor="@color/khel_dim"
-                android:textSize="15sp" />
-
-            <TextView
-                android:id="@+id/hint"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:textColor="@color/khel_text"
-                android:textSize="15sp" />
-        </LinearLayout>
-
-        <androidx.leanback.widget.VerticalGridView
-            android:id="@+id/shelves"
+            android:id="@+id/shelvesArea"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
-            app:focusOutFront="true" />
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="164dp"
+                android:gravity="center_vertical"
+                android:orientation="vertical"
+                android:paddingStart="48dp"
+                android:paddingEnd="456dp">
+
+                <TextView
+                    android:id="@+id/title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="2"
+                    android:textColor="@color/khel_text"
+                    android:textSize="30sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/facts"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:ellipsize="end"
+                    android:maxLines="2"
+                    android:textColor="@color/khel_dim"
+                    android:textSize="15sp" />
+
+                <TextView
+                    android:id="@+id/hint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:textColor="@color/khel_text"
+                    android:textSize="15sp" />
+            </LinearLayout>
+
+            <androidx.leanback.widget.VerticalGridView
+                android:id="@+id/shelves"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                app:focusOutFront="true" />
+        </LinearLayout>
+
+        <com.khel.app.library.SearchScreen
+            android:id="@+id/search"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:visibility="gone" />
     </LinearLayout>
 </FrameLayout>

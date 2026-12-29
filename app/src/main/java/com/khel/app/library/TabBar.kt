@@ -1,7 +1,9 @@
 package com.khel.app.library
 
 import android.content.Context
+import android.graphics.Rect
 import android.util.AttributeSet
+import android.view.FocusFinder
 import android.view.View
 import android.widget.LinearLayout
 
@@ -16,4 +18,16 @@ class TabBar(context: Context, attrs: AttributeSet?) : LinearLayout(context, att
         if (hasFocus() || open == null) super.addFocusables(views, direction, focusableMode)
         else open.addFocusables(views, direction, focusableMode)
     }
+
+    /** The same when the bar is given the focus, not the first tab. */
+    override fun onRequestFocusInDescendants(direction: Int, previouslyFocusedRect: Rect?): Boolean =
+        openTab?.requestFocus() ?: super.onRequestFocusInDescendants(direction, previouslyFocusedRect)
+
+    /** Left and right stay in the bar, also at its ends. */
+    override fun focusSearch(focused: View?, direction: Int): View? =
+        if (direction == FOCUS_LEFT || direction == FOCUS_RIGHT) {
+            FocusFinder.getInstance().findNextFocus(this, focused, direction) ?: focused
+        } else {
+            super.focusSearch(focused, direction)
+        }
 }

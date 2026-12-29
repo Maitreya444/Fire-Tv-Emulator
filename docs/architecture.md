@@ -10,7 +10,7 @@ khel/
 │     │  ├─ NativeEngine.kt       the only Kotlin → C++ door
 │     │  ├─ KhelApp.kt            keeps controllers awake while the app is showing
 │     │  ├─ MainActivity.kt       the library screen
-│     │  ├─ library/              what is on it (Library), tabs, shelves, pictures, play sheet
+│     │  ├─ library/              what is on it (Library), tabs, shelves, search, pictures, play sheet
 │     │  ├─ data/                 Games: consoles, scanning, files. GameInfo: genre, year, players
 │     │  ├─ input/                RetroPad bits, ControllerMapper, PlayerSlots, BluetoothWaker, HidService
 │     │  ├─ player/GameActivity   game screen, GL thread, pause menu
@@ -68,9 +68,23 @@ GameScanner (engine) → Game: file, console, title, CRC
   → MainActivity: tabs, the big picture, a VerticalGridView of HorizontalGridViews (Leanback)
 ```
 
-`Library` and `GameInfo` use no Android classes, so they are tested on the PC (`app/src/test`).
+`Library`, `GameSearch` and `GameInfo` use no Android classes, so they are tested on the PC (`app/src/test`).
 Games are matched by title, not CRC: many NES files have a header that changes the CRC. `titleKey` in
 `GameInfo.kt` and `title_key` in `make-game-info.py` must stay the same.
+
+### Search
+
+`SearchScreen` is the page: letters on the left, results on the right. `GameSearch` finds the games. It is
+made again after every scan and takes all names apart then, because it runs again for every letter.
+The order of the results:
+
+1. titles that start with what was typed ("mega" → Mega Man 2)
+2. titles with a later word that starts with it ("man" → Mega Man 2)
+3. games where every typed word fits the title, console, genre, company or year ("snes 1992"),
+   and initials ("tmnt")
+4. titles with it inside a word ("man" → Batman)
+
+Accents, apostrophes, spaces and a leading "The" don't matter, and "3" also finds "III".
 
 ## Threads
 

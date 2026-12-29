@@ -11,6 +11,11 @@ data class Shelf(val title: String, val games: List<Game>)
 sealed interface Page {
     val label: String
 
+    /** Has no shelves, but a screen of its own: [SearchScreen]. */
+    data object Search : Page {
+        override val label = "Search"
+    }
+
     data object Home : Page {
         override val label = "Home"
     }
@@ -35,9 +40,10 @@ class Library(private val games: List<Game>, private val lastPlayed: Map<String,
     private val consoles = Console.entries.filter { c -> games.any { it.console == c } }
 
     val pages: List<Page> =
-        if (games.isEmpty()) emptyList() else listOf(Page.Home) + consoles.map(Page::OneConsole) + Page.Genres
+        if (games.isEmpty()) emptyList() else listOf(Page.Search, Page.Home) + consoles.map(Page::OneConsole) + Page.Genres
 
     fun shelves(page: Page): List<Shelf> = when (page) {
+        Page.Search -> emptyList()
         Page.Home -> listOf(continuePlaying(games)) + consoles.map { c -> Shelf(c.label, on(c)) } +
             forTwo(games) + byGenre(games)
         is Page.OneConsole -> on(page.console).let { its ->

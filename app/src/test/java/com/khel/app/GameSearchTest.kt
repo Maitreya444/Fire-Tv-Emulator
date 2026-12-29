@@ -72,7 +72,7 @@ class GameSearchTest {
         assertEquals(emptyList<String>(), find(""))
         assertEquals(emptyList<String>(), find("  "))
         assertEquals(emptyList<String>(), find("qqq"))
-        assertEquals(emptyList<String>(), GameSearch(emptyList()).suggestions("a"))
+        assertEquals(emptyList<String>(), GameSearch<Game>(emptyList()).suggestions("a"))
     }
 
     @Test
@@ -98,13 +98,5 @@ class GameSearchTest {
         assertEquals(emptyList<String>(), silicon.suggestions("a"))
         assertEquals("Silicon & Synapse", silicon.suggestions("syn").single())
         assertEquals(3, silicon.find("Silicon & Synapse").size)
-    }
-
-    @Test
-    fun likesTheGenresYouPlay() {
-        val liked = search.youMayLike(mapOf("crc-Mega Man 2" to 1L), seed = 7)
-        assertEquals(games.size - 1, liked.size)
-        assertEquals(setOf(Genre.PLATFORM), liked.take(4).map { it.info.genre }.toSet())
-        assertEquals(games.size, search.youMayLike(games.associate { it.crc to 1L }, seed = 7).size)  // all played
     }
 }

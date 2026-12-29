@@ -5,8 +5,8 @@
     android:background="@drawable/tab"
     android:focusable="true"
     android:gravity="center"
-    android:paddingStart="9dp"
-    android:paddingEnd="9dp"
+    android:paddingStart="7dp"
+    android:paddingEnd="7dp"
     android:singleLine="true"
     android:textColor="@color/tab_text"
     android:textSize="15sp" />

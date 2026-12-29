@@ -30,9 +30,17 @@
         <item name="android:textStyle">bold</item>
     </style>
 
+    <style name="Khel.Progress" parent="android:Widget.ProgressBar.Horizontal">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">4dp</item>
+        <item name="android:minHeight">4dp</item>
+        <item name="android:max">100</item>
+        <item name="android:progressDrawable">@drawable/progress</item>
+    </style>
+
     <color name="khel_bg">#141414</color>
     <color name="khel_clear">#00141414</color>
-    <color name="khel_shade">#E6141414</color>
+    <color name="khel_shade">#F4141414</color>
     <color name="khel_accent">#E32636</color>
     <color name="khel_text">#FFFFFF</color>
     <color name="khel_dim">#A8A8A8</color>

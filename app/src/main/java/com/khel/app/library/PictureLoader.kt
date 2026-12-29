@@ -9,11 +9,16 @@ import android.widget.ImageView
 import java.io.File
 import java.util.concurrent.Executors
 
-/** Loads pictures off the UI thread and keeps the latest ones in memory. */
-class PictureLoader {
+/**
+ * Loads pictures off the UI thread and keeps the latest ones in memory.
+ *
+ * [fetch] is called off the UI thread for a file that isn't there, and may get it from the internet.
+ */
+class PictureLoader(private val fetch: (File) -> Unit = {}) {
 
     private val ui = Handler(Looper.getMainLooper())
     private val loader = Executors.newFixedThreadPool(2)
+    private val fetcher = Executors.newFixedThreadPool(4)  // apart, so a slow internet doesn't hold up the rest
     private val ready = object : LruCache<String, Bitmap>(CACHE_BYTES) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
@@ -23,15 +28,17 @@ class PictureLoader {
      * no file. [onShown] runs when the picture is there; not if the view was given another meanwhile.
      */
     fun show(view: ImageView, file: File?, widthPx: Int, onShown: () -> Unit = {}) {
+        val time = file?.lastModified() ?: 0  // 0 too if it isn't there
         // The time is part of the key: a saved game's screenshot changes after playing.
-        val key = file?.let { "${it.path}@${it.lastModified()}@$widthPx" }
+        val key = file?.let { "${it.path}@$time@$widthPx" }
         view.tag = key
         val picture = key?.let(ready::get)
         view.setImageBitmap(picture)
         if (picture != null) return onShown()
         if (key == null || loader.isShutdown) return
-        loader.execute {
+        (if (time == 0L) fetcher else loader).execute {
             if (view.tag != key) return@execute  // scrolled past already
+            if (time == 0L) fetch(file)
             val loaded = decode(file, widthPx) ?: return@execute
             ui.post {
                 ready.put(key, loaded)
@@ -45,6 +52,7 @@ class PictureLoader {
 
     fun close() {
         loader.shutdownNow()
+        fetcher.shutdownNow()
     }
 
     /** Decodes at roughly the size shown, so big covers don't fill the stick's memory. */

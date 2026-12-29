@@ -12,74 +12,87 @@ import android.os.SystemClock
 import android.text.format.DateUtils
 import android.view.KeyEvent
 import android.view.View
-import android.widget.ImageView
 import android.widget.TextView
-import androidx.leanback.widget.VerticalGridView
+import com.khel.app.data.Card
 import com.khel.app.data.Game
 import com.khel.app.data.GameRepository
 import com.khel.app.input.ControllerMapper
 import com.khel.app.input.PlayerSlots
 import com.khel.app.library.GameSearch
+import com.khel.app.library.GameSheet
 import com.khel.app.library.Library
+import com.khel.app.library.Mark
+import com.khel.app.library.MyGamesScreen
 import com.khel.app.library.Page
 import com.khel.app.library.PictureLoader
-import com.khel.app.library.PlaySheet
 import com.khel.app.library.SearchScreen
-import com.khel.app.library.ShelfAdapter
-import com.khel.app.library.Start
+import com.khel.app.library.Showcase
 import com.khel.app.library.TabBar
-import com.khel.app.library.alignAtStart
+import com.khel.app.library.factsOf
+import com.khel.app.library.sizeText
+import com.khel.app.library.together
 import com.khel.app.menu.MenuView
 import com.khel.app.online.OnlineScreen
 import com.khel.app.online.Rooms
 import com.khel.app.player.GameActivity
+import com.khel.app.player.Start
 import com.khel.app.settings.Settings
 import com.khel.app.settings.SettingsMenu
-import java.io.File
+import com.khel.app.store.GamesHere
+import com.khel.app.store.Store
+import com.khel.app.store.StoreGame
+import com.khel.app.store.StorePage
 
 /**
- * The library: a tab for search, playing with a friend, each console and genres, the game you are
- * on in large, and below it the shelves. Which games go where is decided by [Library].
+ * The tabs at the top and the page below them. Most pages have a screen of their own; Home, the
+ * consoles and the genres share one, and [Library] decides which games go where.
  */
 class MainActivity : Activity() {
 
     private lateinit var repo: GameRepository
+    private lateinit var pictures: PictureLoader
     private lateinit var tabs: TabBar
-    private lateinit var shelves: VerticalGridView
-    private lateinit var shelfAdapter: ShelfAdapter
-    private lateinit var picture: ImageView
+    private lateinit var libraryScreen: Showcase<Game>
     private lateinit var searchScreen: SearchScreen
     private lateinit var onlineScreen: OnlineScreen
+    private lateinit var myGamesScreen: MyGamesScreen
     private lateinit var settingsScreen: MenuView
-    private val pictures = PictureLoader()
+    private var store: Store? = null
+    private var storePage: StorePage? = null
     private val ui = Handler(Looper.getMainLooper())
 
     private var games: List<Game> = emptyList()
     private var isLooking = false
-    private var search = GameSearch(emptyList())
+    private var lookAgain = false
+    private var search = GameSearch<Card>(emptyList())
+    private var searches = 0
     private var lastPlayed: Map<String, Long> = emptyMap()
     private var library = library()  // needs the ones above
     private var openPage: Page? = null
-    private var shown: Game? = null
     private var savesWatcher: FileObserver? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         repo = GameRepository(this)
+        store = (application as KhelApp).store
+        pictures = PictureLoader(fetch = { store?.fetchPicture(it) })
         tabs = findViewById(R.id.tabs)
-        picture = findViewById(R.id.picture)
-        shelves = findViewById(R.id.shelves)
-        shelfAdapter = ShelfAdapter(pictures, ::showGame, ::play)
-        shelves.alignAtStart(0)
-        shelves.adapter = shelfAdapter
+        libraryScreen = findViewById(R.id.library)
+        libraryScreen.setUp(pictures, ::wordsFor, onChosen = ::play)
         searchScreen = findViewById(R.id.search)
-        searchScreen.setUp(pictures, ::facts, ::play)
+        searchScreen.setUp(pictures, ::factsOf, ::markFor, ::choose)
         onlineScreen = findViewById(R.id.online)
         onlineScreen.setUp { game, seat -> startActivity(GameActivity.joinIntent(this, game, seat)) }
+        myGamesScreen = findViewById(R.id.myGames)
+        myGamesScreen.setUp(pictures, repo.appGamesDir ?: filesDir, ::manage)
         settingsScreen = findViewById(R.id.settings)
         val settings = SettingsMenu(this, Settings(this), gameCount = { games.size.takeUnless { isLooking } }, ::lookForGames)
         settingsScreen.setUp(pictures, settings::lines)
+        store?.let {
+            storePage = StorePage(this, findViewById(R.id.store), it, pictures, ::play)
+            it.listener = storeListener
+        }
 
         if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
             checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
@@ -110,6 +123,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (store?.listener === storeListener) store?.listener = null
+        storePage?.close()
         onlineScreen.close()
         ui.removeCallbacksAndMessages(null)
         pictures.close()
@@ -121,49 +136,79 @@ class MainActivity : Activity() {
         lookForGames()
     }
 
-    // ---- games and pages -------------------------------------------------------
+    // ---- games -----------------------------------------------------------------
 
     private fun lookForGames() {
-        if (isLooking) return
+        if (isLooking) {
+            lookAgain = true  // it may have passed the new one already
+            return
+        }
         isLooking = true
-        if (games.isEmpty()) showText(getString(R.string.looking), "", "")
+        if (openPage == null) libraryScreen.showMessage(getString(R.string.looking), "")
         Thread {
             // Slow, so not on the UI thread.
             val found = repo.scan()
-            val search = GameSearch(found)
-            runOnUiThread { if (!isDestroyed) setGames(found, search) }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                isLooking = false
+                setGames(found)
+                if (lookAgain) {
+                    lookAgain = false
+                    lookForGames()
+                }
+            }
         }.start()
     }
 
-    private fun library() = Library(games, lastPlayed, Rooms.exist)
+    private fun library() = Library(games, lastPlayed, Rooms.exist, Store.exists)
 
-    private fun setGames(found: List<Game>, search: GameSearch) {
-        isLooking = false
+    /** You stay where you are, as far as that is still there. */
+    private fun setGames(found: List<Game>) {
+        val isFirstTime = openPage == null
         games = found
-        this.search = search
         lastPlayed = repo.lastPlayed()
         library = library()
-        shelves.visibility = if (found.isEmpty()) View.INVISIBLE else View.VISIBLE  // so you can't get lost in it
-        if (found.isEmpty()) {
-            shown = null
-            picture.setImageBitmap(null)
-            showText(getString(R.string.no_games), getString(R.string.no_games_hint, repo.sharedGamesDir), "")
-        }
-        if (openPage == Page.Settings) {
-            // Whoever asked for this stays here, and sees how many there are.
-            val wasInTabs = tabs.hasFocus()
-            makeTabs()
-            if (wasInTabs) tabs.requestFocus()
-            settingsScreen.refresh()
-            return
-        }
-        openPage = null
+        val here = GamesHere(found) { store?.crcOf(it) }
+        storePage?.gamesChanged(here)
+        renewSearch(here)
+        val wasInTabs = tabs.hasFocus()
+        val page = openPage?.takeIf { it in library.pages } ?: Page.Home
         makeTabs()
-        open(Page.Home)
-        if (found.isEmpty()) tabs.requestFocus() else shelves.requestFocus()
+        if (page == openPage) fill(page, keepPlaces = true) else open(page)
+        if (wasInTabs) tabs.requestFocus() else if (isFirstTime || currentFocus == null) focusContents()
+        if (isFirstTime) store?.look()
     }
 
+    /** Playing a game changes which ones were played last. */
+    private fun refresh() {
+        val page = openPage ?: return
+        val now = repo.lastPlayed()
+        if (now == lastPlayed) return
+        lastPlayed = now
+        library = library()
+        if (isLibrary(page)) fill(page, keepPlaces = true)
+    }
+
+    /** Games on this TV first, then what else is in the store. */
+    private fun renewSearch(here: GamesHere) {
+        val mine = games
+        val others = store?.games.orEmpty()
+        val number = ++searches
+        Thread {
+            // Takes names apart, which is slow for thousands of games.
+            val made = GameSearch(mine + others.filter { here.find(it) == null })
+            runOnUiThread {
+                if (isDestroyed || number != searches) return@runOnUiThread
+                search = made
+                searchScreen.update(made)
+            }
+        }.start()
+    }
+
+    // ---- pages -----------------------------------------------------------------
+
     private fun makeTabs() {
+        if (library.pages == (0 until tabs.childCount).map { tabs.getChildAt(it).tag }) return
         tabs.removeAllViews()
         for (page in library.pages) {
             addTab(page.label) { open(page); focusContents() }.apply {
@@ -171,10 +216,13 @@ class MainActivity : Activity() {
                 isSelected = page == openPage
                 if (page == Page.Search) showAsIcon(R.drawable.ic_search)
                 if (page == Page.Online) showAsIcon(R.drawable.ic_friends)
+                if (page == Page.Settings) showAsIcon(R.drawable.ic_settings)
                 // Moving onto a tab opens it, but not every tab you pass on the way.
                 setOnFocusChangeListener { _, focused ->
                     ui.removeCallbacksAndMessages(OPEN_PAGE)
-                    if (focused) ui.postAtTime({ open(page) }, OPEN_PAGE, SystemClock.uptimeMillis() + SETTLE_MS)
+                    if (focused) {
+                        ui.postAtTime({ open(page) }, OPEN_PAGE, SystemClock.uptimeMillis() + Showcase.SETTLE_MS)
+                    }
                 }
             }
         }
@@ -184,7 +232,6 @@ class MainActivity : Activity() {
         contentDescription = text
         text = ""
         setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0)
-        setPaddingRelative(paddingStart, 0, paddingStart, 0)
     }
 
     private fun addTab(label: String, onClick: () -> Unit): TextView {
@@ -195,92 +242,101 @@ class MainActivity : Activity() {
         return tab
     }
 
+    private val screens = mapOf(
+        Page.Search to R.id.search, Page.Online to R.id.online, Page.Store to R.id.store,
+        Page.MyGames to R.id.myGames, Page.Settings to R.id.settings,
+    )
+
+    private fun isLibrary(page: Page) = page !in screens
+
     private fun open(page: Page) {
         if (page == openPage) return
         openPage = page
         for (i in 0 until tabs.childCount) tabs.getChildAt(i).run { isSelected = tag == page }
-        showPage(page)
-        onlineScreen.close()
-        if (page == Page.Search) {
-            val today = System.currentTimeMillis() / DateUtils.DAY_IN_MILLIS
-            return searchScreen.open(search, search.youMayLike(lastPlayed, seed = today))
+        val screen = screens[page] ?: R.id.library
+        for (id in screens.values + R.id.library) {
+            findViewById<View>(id).visibility = if (id == screen) View.VISIBLE else View.GONE
         }
-        if (page == Page.Online) return onlineScreen.open(games)
-        if (page == Page.Settings) return settingsScreen.open()
-        val contents = library.shelves(page)
-        shelfAdapter.show(contents, keepPlaces = false)
-        shelves.selectedPosition = 0
-        contents.firstOrNull()?.games?.firstOrNull()?.let(::showGame)
+        onlineScreen.close()
+        fill(page, keepPlaces = false)
+        if (page == Page.Store) store?.look()
     }
 
-    /** Some pages have a screen that takes the place of the shelves and of the game above them. */
-    private fun showPage(page: Page) {
-        val views = mapOf(R.id.search to Page.Search, R.id.online to Page.Online, R.id.settings to Page.Settings)
-        for ((id, its) in views) findViewById<View>(id).visibility = if (page == its) View.VISIBLE else View.GONE
-        for (id in listOf(R.id.pictureArea, R.id.shelvesArea)) {
-            findViewById<View>(id).visibility = if (page in views.values) View.GONE else View.VISIBLE
+    /** [keepPlaces]: the page is open already, but the games have changed. */
+    private fun fill(page: Page, keepPlaces: Boolean) {
+        when (page) {
+            Page.Search -> if (!keepPlaces) {
+                val today = System.currentTimeMillis() / DateUtils.DAY_IN_MILLIS
+                searchScreen.open(search, library.youMayLike(seed = today))
+            }
+            Page.Online -> if (keepPlaces) onlineScreen.update(games) else onlineScreen.open(games)
+            Page.Store -> storePage?.show(keepPlaces)
+            Page.MyGames -> myGamesScreen.show(games, keepPlaces)
+            Page.Settings -> if (keepPlaces) settingsScreen.refresh() else settingsScreen.open()
+            else -> if (games.isEmpty()) {
+                val hint = if (store == null) R.string.no_games_hint else R.string.no_games_hint_store
+                val openStore = getString(R.string.store_open) to { open(Page.Store); focusContents() }
+                libraryScreen.showMessage(
+                    getString(R.string.no_games), getString(hint, repo.sharedGamesDir), openStore.takeIf { store != null },
+                )
+            } else {
+                libraryScreen.show(library.shelves(page), keepPlaces)
+            }
         }
     }
 
     private fun focusContents() {
-        when (openPage) {
+        val hasFocus = when (openPage) {
             Page.Search -> searchScreen.focusKeys()
             Page.Online -> onlineScreen.focusKeys()
+            Page.Store -> findViewById<Showcase<*>>(R.id.store).focusContents()
+            Page.MyGames -> myGamesScreen.focusLines()
             Page.Settings -> settingsScreen.focusLines()
-            else -> shelves.requestFocus()
+            else -> libraryScreen.focusContents()
+        }
+        if (!hasFocus) tabs.requestFocus()  // nothing there yet
+    }
+
+    // ---- the store -------------------------------------------------------------
+
+    private val storeListener = object : Store.Listener {
+        override fun onStoreChanged() {
+            if (store?.isLooking == false) renewSearch(GamesHere(games) { store?.crcOf(it) })
+            if (openPage != Page.Store) return
+            storePage?.show(keepPlaces = true)
+            if (currentFocus == null) focusContents()
+        }
+
+        override fun onDownloadChanged(game: StoreGame) {
+            storePage?.downloadChanged()
+            searchScreen.refreshMarks()
+        }
+
+        override fun onArrived(game: StoreGame) {
+            storePage?.arrived(game)
+            lookForGames()
         }
     }
 
-    /** Playing a game changes which ones were played last. */
-    private fun refresh() {
-        val page = openPage ?: return
-        val now = repo.lastPlayed()
-        if (now == lastPlayed) return
-        lastPlayed = now
-        library = library()
-        if (page == Page.Search || page == Page.Online || page == Page.Settings) return  // no shelves; what you typed stays
-        val shelf = shelfAdapter.shelves.getOrNull(shelves.selectedPosition)?.title
-        val contents = library.shelves(page)
-        shelfAdapter.show(contents, keepPlaces = true)
-        shelves.selectedPosition = contents.indexOfFirst { it.title == shelf }.coerceAtLeast(0)
-        shown?.let(::showGame)
+    /** In the search, where games on this TV and in the store are side by side. */
+    private fun markFor(game: Card): Mark? {
+        if (game !is StoreGame) return null
+        return storePage?.markFor(game) ?: Mark.InStore
     }
 
-    // ---- the game you are on ---------------------------------------------------
+    private fun choose(game: Card) {
+        when (game) {
+            is Game -> play(game)
+            is StoreGame -> storePage?.choose(game)
+        }
+    }
 
-    private fun showGame(game: Game) {
+    // ---- a game ----------------------------------------------------------------
+
+    private fun wordsFor(game: Game): Showcase.Words {
         val played = lastPlayed[game.crc]
         val hint = if (played == null) getString(R.string.press_a) else getString(R.string.press_a_continue, ago(played))
-        showText(game.title, facts(game), hint)
-        if (game == shown) return
-        shown = game
-        // Not for every game you pass on the way.
-        ui.removeCallbacksAndMessages(SHOW_PICTURE)
-        picture.animate().cancel()
-        picture.alpha = 0f
-        ui.postAtTime({
-            pictures.show(picture, game.coverPath?.let(::File), picture.width) {
-                picture.animate().alpha(1f).setDuration(FADE_MS)
-            }
-        }, SHOW_PICTURE, SystemClock.uptimeMillis() + SETTLE_MS)
-    }
-
-    private fun showText(title: String, facts: String, hint: String) {
-        findViewById<TextView>(R.id.title).text = title
-        findViewById<TextView>(R.id.facts).text = facts
-        findViewById<TextView>(R.id.hint).text = hint
-    }
-
-    private fun facts(game: Game): String {
-        val info = game.info
-        val players = when (info.players) {
-            0 -> null
-            1 -> "1 player"
-            else -> "1–${info.players} players"
-        }
-        val year = info.year.takeIf { it > 0 }?.toString()
-        return listOfNotNull(game.console.label, year, info.genre?.label, players, info.developer.ifEmpty { null })
-            .joinToString("  ·  ")
+        return Showcase.Words(factsOf(game), hint)
     }
 
     private fun ago(time: Long): CharSequence {
@@ -289,16 +345,55 @@ class MainActivity : Activity() {
         return DateUtils.getRelativeTimeSpanString(time, now, DateUtils.MINUTE_IN_MILLIS).toString().replaceFirstChar(Char::lowercase)
     }
 
+    private fun sheetFor(game: Game, facts: String): GameSheet {
+        val whereYouStopped = repo.thumbnail(game.crc, 0).takeIf { it.exists() }
+        return GameSheet(this, game, facts, pictures, whereYouStopped ?: game.picture)
+    }
+
     private fun play(game: Game) {
-        val ways = buildSet {
-            if (repo.hasAutoSave(game)) add(Start.CONTINUE)
-            add(Start.TITLE_SCREEN)
-            if (Rooms.canPlay(game)) add(Start.ONLINE)
-        }
         val start = { way: Start -> startActivity(GameActivity.intent(this, game, way)) }
+        val canContinue = repo.hasAutoSave(game)
         // Nothing to choose: play.
-        if (ways.size == 1) return start(ways.first())
-        PlaySheet(this, game, facts(game), repo.thumbnail(game.crc, 0), pictures, ways, start).show()
+        if (!canContinue && !Rooms.canPlay(game)) return start(Start.TITLE_SCREEN)
+        val sheet = sheetFor(game, factsOf(game))
+        fun button(label: Int, icon: Int, way: Start) = GameSheet.Button(label, icon) {
+            sheet.dismiss()
+            start(way)
+        }
+        sheet.show(
+            listOfNotNull(
+                button(R.string.continue_game, R.drawable.ic_play, Start.CONTINUE).takeIf { canContinue },
+                if (canContinue) button(R.string.start_over, R.drawable.ic_restart, Start.TITLE_SCREEN)
+                else button(R.string.play_game, R.drawable.ic_play, Start.TITLE_SCREEN),
+                button(R.string.play_online, R.drawable.ic_friends_button, Start.ONLINE).takeIf { Rooms.canPlay(game) },
+            ),
+            getString(R.string.two_players_hint).takeIf { game.info.players >= 2 }, noteIsLast = true,
+        )
+        sheet.show()
+    }
+
+    /** From My Games: play it, or delete it. */
+    private fun manage(game: Game) {
+        val sheet = sheetFor(game, together(factsOf(game), sizeText(game.size)))
+        val play = GameSheet.Button(R.string.play_game, R.drawable.ic_play) {
+            sheet.dismiss()
+            play(game)
+        }
+        val no = GameSheet.Button(R.string.delete_no, R.drawable.ic_restart) { sheet.dismiss() }
+        val yes = GameSheet.Button(R.string.delete_yes, R.drawable.ic_delete) {
+            if (repo.delete(game)) {
+                sheet.dismiss()
+                setGames(games - game)
+                lookForGames()  // it can be there twice, under two names
+            } else {
+                sheet.show(listOf(play), getString(R.string.delete_failed, game.path))
+            }
+        }
+        val delete = GameSheet.Button(R.string.delete_game, R.drawable.ic_delete) {
+            sheet.show(listOf(no, yes), getString(R.string.delete_really, game.title))
+        }
+        sheet.show(listOf(play, delete))
+        sheet.show()
     }
 
     // ---- keys ------------------------------------------------------------------
@@ -325,13 +420,17 @@ class MainActivity : Activity() {
     /** Back goes up to the tabs, then to Home, and only then leaves the app. */
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        val openScreen = findViewById<View>(screens[openPage] ?: R.id.library)
         when {
-            searchScreen.hasFocus() -> if (!searchScreen.goBack()) tabs.requestFocus()
-            onlineScreen.hasFocus() -> tabs.requestFocus()
-            settingsScreen.hasFocus() -> if (!settingsScreen.goBack()) tabs.requestFocus()
-            shelves.hasFocus() -> {
-                shelves.selectedPosition = 0
-                tabs.requestFocus()
+            openScreen.hasFocus() -> {
+                val stays = when (openScreen) {
+                    is SearchScreen -> openScreen.goBack()
+                    is MyGamesScreen -> openScreen.goBack()
+                    is MenuView -> openScreen.goBack()
+                    is Showcase<*> -> false.also { openScreen.goToTop() }
+                    else -> false
+                }
+                if (!stays) tabs.requestFocus()
             }
             openPage != null && openPage != Page.Home -> {
                 open(Page.Home)
@@ -342,12 +441,7 @@ class MainActivity : Activity() {
     }
 
     private companion object {
-        /** How long you stay on something before the slower things for it start. */
-        const val SETTLE_MS = 150L
-        const val FADE_MS = 200L
-
-        // Names for waiting work, so it can be called off.
+        /** Name for waiting work, so it can be called off. */
         val OPEN_PAGE = Any()
-        val SHOW_PICTURE = Any()
     }
 }

@@ -10,17 +10,18 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.leanback.widget.VerticalGridView
 import com.khel.app.R
-import com.khel.app.data.Game
+import com.khel.app.data.Card
 
 /**
- * Search: letters on the left, the games they find on the right, new with every letter.
+ * Search: letters on the left, the games they find on the right, new with every letter. Those in
+ * the store are found too.
  * What fits is decided by [GameSearch].
  */
 class SearchScreen(context: Context, attrs: AttributeSet?) : LinearLayout(context, attrs) {
 
-    private var search = GameSearch(emptyList())
-    private var youMayLike: List<Game> = emptyList()
-    private var facts: (Game) -> String = { "" }
+    private var search = GameSearch<Card>(emptyList())
+    private var youMayLike: List<Card> = emptyList()
+    private var facts: (Card) -> String = { "" }
     private var typed = ""
 
     private val typedText: TextView
@@ -30,7 +31,7 @@ class SearchScreen(context: Context, attrs: AttributeSet?) : LinearLayout(contex
     private val heading: TextView
     private val details: TextView
     private val results: VerticalGridView
-    private lateinit var cards: CardAdapter
+    private lateinit var cards: CardAdapter<Card>
 
     init {
         orientation = VERTICAL
@@ -59,23 +60,30 @@ class SearchScreen(context: Context, attrs: AttributeSet?) : LinearLayout(contex
     }
 
     /** Once, before anything is shown. [facts]: the line about a game below its title. */
-    fun setUp(pictures: PictureLoader, facts: (Game) -> String, onChosen: (Game) -> Unit) {
+    fun setUp(pictures: PictureLoader, facts: (Card) -> String, mark: (Card) -> Mark?, onChosen: (Card) -> Unit) {
         this.facts = facts
-        cards = CardAdapter(pictures, onFocused = { game, _ -> showGame(game) }, onChosen)
+        cards = CardAdapter(pictures, mark, onFocused = { game, _ -> showGame(game) }, onChosen)
         results.adapter = cards
     }
 
     /** Starts again with nothing typed. */
-    fun open(search: GameSearch, youMayLike: List<Game>) {
+    fun open(search: GameSearch<Card>, youMayLike: List<Card>) {
         this.search = search
         this.youMayLike = youMayLike
         keys.startAgain()
         type("")
     }
 
-    fun focusKeys() {
-        keys.lastKey.requestFocus()
+    /** There are other games now. What you typed stays. */
+    fun update(search: GameSearch<Card>) {
+        this.search = search
+        if (typed.isNotBlank()) cards.show(search.find(typed))
+        refreshMarks()
     }
+
+    fun refreshMarks() = cards.refreshMarks(results)
+
+    fun focusKeys(): Boolean = keys.lastKey.requestFocus()
 
     /** Back goes from the games to the letters. Returns false if you are there already. */
     fun goBack(): Boolean {
@@ -135,7 +143,7 @@ class SearchScreen(context: Context, attrs: AttributeSet?) : LinearLayout(contex
         details.text = if (count == 0) context.getString(R.string.nothing_found_hint) else ""
     }
 
-    private fun showGame(game: Game) {
+    private fun showGame(game: Card) {
         heading.text = game.title
         details.text = facts(game)
     }

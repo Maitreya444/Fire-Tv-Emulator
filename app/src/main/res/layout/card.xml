@@ -24,4 +24,23 @@
         android:layout_height="match_parent"
         android:contentDescription="@null"
         android:scaleType="fitCenter" />
+
+    <!-- In the store, or on this TV already. -->
+    <ImageView
+        android:id="@+id/cardMark"
+        android:layout_width="24dp"
+        android:layout_height="24dp"
+        android:layout_gravity="top|end"
+        android:layout_margin="6dp"
+        android:background="@drawable/card_mark"
+        android:contentDescription="@null"
+        android:padding="4dp"
+        android:visibility="gone" />
+
+    <ProgressBar
+        android:id="@+id/cardProgress"
+        style="@style/Khel.Progress"
+        android:layout_gravity="bottom"
+        android:layout_margin="8dp"
+        android:visibility="gone" />
 </FrameLayout>

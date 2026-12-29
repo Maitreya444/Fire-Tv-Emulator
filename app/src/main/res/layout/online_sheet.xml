@@ -92,7 +92,7 @@
         style="@style/Khel.Button"
         android:layout_width="260dp"
         android:gravity="center"
-        android:text="@string/online_try_again"
+        android:text="@string/try_again"
         android:visibility="gone" />
 
     <TextView

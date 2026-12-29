@@ -21,6 +21,9 @@ object NativeEngine {
     /** One line per game: path \t title \t console \t crc \t size \t cover */
     external fun scanGames(roots: Array<String>, cachePath: String): String
 
+    /** The title [scanGames] would give a file with this name. */
+    external fun titleOf(fileName: String): String
+
     /** Returns 0 on failure; see [lastError]. Options are "key=value". */
     external fun open(
         corePath: String, gamePath: String, systemDir: String, saveDir: String, cacheDir: String,

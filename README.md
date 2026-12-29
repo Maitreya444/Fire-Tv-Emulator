@@ -13,17 +13,25 @@ Play old games on your Fire TV Stick, with real controllers, alone or with a fri
   racing and more) and games for two players.
 - **Search.** Type a few letters and the games show up right away. You can search for a game,
   a console, a type of game, a company or a year.
+- **Get games from your own store.** Put games into a folder in your Google Drive. On the TV you see them in the
+  Store. One press downloads a game, and you can play it.
+- **Clean up in My Games.** See all games on your TV and how much space they need. Delete the ones you don't
+  play any more.
 - **Continue where you stopped.** The app saves your game when you leave.
 - **Play with two controllers.** Bluetooth controllers work.
 - **Play with a friend far away.** You get a code, your friend types it in, and you play the same game
   at two TVs. This is new, and works with NES games.
 - **React fast.** The app is made so the game answers quickly when you press a button.
 
-![Searching for "mario"](docs/screenshots/search.jpg)
+![The Store, with games to download](docs/screenshots/store.jpg)
 
-| Pick a type of game | Continue your game |
+| Download a game | My Games |
 |---|---|
-| ![The Genres screen](docs/screenshots/genres.jpg) | ![Continue or start again](docs/screenshots/continue.jpg) |
+| ![A game while it is downloaded](docs/screenshots/store-game.jpg) | ![All games on the TV, and the free space](docs/screenshots/my-games.jpg) |
+| **Search** | **Pick a type of game** |
+| ![Searching for "mario"](docs/screenshots/search.jpg) | ![The Genres screen](docs/screenshots/genres.jpg) |
+| **Continue your game** | **Play with a friend far away** |
+| ![Continue or start again](docs/screenshots/continue.jpg) | ![The page to type a code](docs/screenshots/online-join.jpg) |
 | **Menu inside a game** | **Settings** |
 | ![The menu inside a game, with pictures of saved games](docs/screenshots/game-menu.jpg) | ![The Settings page](docs/screenshots/settings.jpg) |
 
@@ -103,6 +111,8 @@ The app opens on your TV. If it asks to use your files, choose **Allow**. It nee
 
 ### Step 6: Add your games
 
+There are two ways: from your computer, as here, or with [your own store](#your-own-store).
+
 On the computer, in PowerShell (use your own games folder):
 
 ```powershell
@@ -129,12 +139,35 @@ Then, in the app on the TV, go to **Settings → Look for new games**.
 | Open a game | A or START (on the remote: the middle button) |
 | Search | Go to the 🔍 at the top left, press down, and pick letters |
 | Search faster (controller) | X deletes a letter, Y makes a space |
-| Open Settings | MENU on the remote |
+| Download a game | Go to **Store** at the top, open a game, choose **Download** |
+| Delete a game | Go to **My Games** at the top, open a game, choose **Delete from this TV** |
+| Open Settings | MENU on the remote, or the gear at the top right |
 | Open the menu inside a game | START + SELECT together, or HOME on the controller, or BACK |
 | Leave a game | Open the menu, then choose **Quit** |
 
 **Two players:** the first controller that presses a button is Player 1. The next one is Player 2.
 You can swap them in the menu.
+
+## Your own store
+
+Put your games into a folder in your Google Drive. Then you can download them on the TV, without a computer.
+It is free, and your folder stays private.
+
+1. Open **Store** at the top. You see the games in your folder, with pictures.
+   A ✓ means: this game is already on your TV.
+2. Open a game and choose **Download**. You can go on looking for more games while it loads.
+3. Choose **Play**. That's all.
+
+New games in your folder show up in the Store by themselves.
+
+**No space left?** Open **My Games**. You see how much space your games need. Open a game and choose
+**Delete from this TV**. Your saved game stays. So if you download the game again, you can continue where you stopped.
+
+**Switch it on (only once):** you put a small script into your Google account. [store/README.md](store/README.md)
+shows you how, step by step. Without it, the app works as before, and shows no Store.
+
+> Your store's address and password are inside the app file you build. Whoever gets this file can download the
+> games in that folder. So don't put it on the internet.
 
 ## Play with a friend far away
 
@@ -234,6 +267,7 @@ are pressed. That is very little, so it is quick. A few times a minute they chec
 | `engine/` | The engine and its tests |
 | `cores/` | The emulators |
 | `server/` | The small server that helps two TVs find each other |
+| `store/` | The small script that gives the app the games in your Google Drive |
 | `third_party/` | Code from other people that the engine uses |
 | `scripts/` | Helpers, for example to build the emulators |
 | `docs/` | More about how it works, and the pictures on this page |
@@ -247,6 +281,7 @@ Do you write code? [docs/architecture.md](docs/architecture.md) has all the deta
 | Game library, search, saves, two controllers | Works on a real Fire TV Stick |
 | NES, SNES, Game Boy, Mega Drive and Master System games | Work on a real Fire TV Stick |
 | Game Gear games | Work in our tests on a computer. Not tried on a real stick yet |
+| Store and My Games | Work in our tests on a computer. Not tried on a real stick yet |
 | Playing NES games with a friend far away | Works in our tests on a computer. Not tried on a real stick yet |
 | Playing games of the other consoles with a friend far away | Not made yet |
 | Sending games to the stick from a web page | Not made yet |
@@ -257,6 +292,7 @@ Do you write code? [docs/architecture.md](docs/architecture.md) has all the deta
 - [libjuice](https://github.com/paullouisageneau/libjuice), which connects two homes (licence: MPL 2.0).
 - The year and type of each game come from
   [libretro-database](https://github.com/libretro/libretro-database) (licence: CC BY-SA 4.0).
+- The pictures in the Store come from [libretro-thumbnails](https://github.com/libretro-thumbnails/libretro-thumbnails).
 
 **Please don't sell this app.** The makers of Genesis Plus GX and Snes9x don't allow that.
 The games in the pictures belong to their owners.

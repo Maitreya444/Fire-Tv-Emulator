@@ -45,15 +45,18 @@ class OnlineScreen(context: Context, attrs: AttributeSet?) : LinearLayout(contex
         clear()
     }
 
+    /** There are other games on this TV now. What you typed stays. */
+    fun update(games: List<Game>) {
+        this.games = games
+    }
+
     /** The player went somewhere else: no game should start any more. */
     fun close() {
         rooms?.close()
         rooms = null
     }
 
-    fun focusKeys() {
-        keys.lastKey.requestFocus()
-    }
+    fun focusKeys(): Boolean = keys.lastKey.requestFocus()
 
     // ---- typing ----------------------------------------------------------------
 

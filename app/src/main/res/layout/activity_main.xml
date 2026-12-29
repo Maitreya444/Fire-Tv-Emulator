@@ -1,142 +1,78 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The library: tabs, then the game you are on, then the shelves. Or another page below the tabs. -->
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
+<!-- The tabs, and below them the page that is open. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
-
-    <!-- Only the upper part of the picture shows: it runs out into the shelves. -->
-    <FrameLayout
-        android:id="@+id/pictureArea"
-        android:layout_width="440dp"
-        android:layout_height="204dp"
-        android:layout_gravity="top|end"
-        android:layout_marginTop="60dp">
-
-        <ImageView
-            android:id="@+id/picture"
-            android:layout_width="match_parent"
-            android:layout_height="330dp"
-            android:contentDescription="@null"
-            android:scaleType="fitEnd" />
-
-        <View
-            android:layout_width="150dp"
-            android:layout_height="match_parent"
-            android:background="@drawable/fade_left" />
-
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="100dp"
-            android:layout_gravity="bottom"
-            android:background="@drawable/fade_bottom" />
-    </FrameLayout>
+    android:layout_height="match_parent"
+    android:orientation="vertical">
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical">
+        android:layout_height="64dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="48dp"
+        android:paddingTop="16dp"
+        android:paddingEnd="30dp">
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="64dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="48dp"
-            android:paddingTop="16dp"
-            android:paddingEnd="48dp">
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:letterSpacing="0.08"
+            android:text="@string/logo"
+            android:textColor="@color/khel_accent"
+            android:textSize="24sp"
+            android:textStyle="bold" />
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="12dp"
-                android:letterSpacing="0.08"
-                android:text="@string/logo"
-                android:textColor="@color/khel_accent"
-                android:textSize="24sp"
-                android:textStyle="bold" />
-
-            <com.khel.app.library.TabBar
-                android:id="@+id/tabs"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:id="@+id/shelvesArea"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:orientation="vertical">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="164dp"
-                android:gravity="center_vertical"
-                android:orientation="vertical"
-                android:paddingStart="48dp"
-                android:paddingEnd="456dp">
-
-                <TextView
-                    android:id="@+id/title"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:ellipsize="end"
-                    android:maxLines="2"
-                    android:textColor="@color/khel_text"
-                    android:textSize="30sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/facts"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:ellipsize="end"
-                    android:maxLines="2"
-                    android:textColor="@color/khel_dim"
-                    android:textSize="15sp" />
-
-                <TextView
-                    android:id="@+id/hint"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:textColor="@color/khel_text"
-                    android:textSize="15sp" />
-            </LinearLayout>
-
-            <androidx.leanback.widget.VerticalGridView
-                android:id="@+id/shelves"
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1"
-                app:focusOutFront="true" />
-        </LinearLayout>
-
-        <com.khel.app.library.SearchScreen
-            android:id="@+id/search"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:visibility="gone" />
-
-        <com.khel.app.online.OnlineScreen
-            android:id="@+id/online"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:visibility="gone" />
-
-        <com.khel.app.menu.MenuView
-            android:id="@+id/settings"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_marginStart="34dp"
-            android:layout_marginTop="8dp"
-            android:layout_marginEnd="48dp"
-            android:layout_weight="1"
-            android:visibility="gone" />
+        <com.khel.app.library.TabBar
+            android:id="@+id/tabs"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1" />
     </LinearLayout>
-</FrameLayout>
+
+    <com.khel.app.library.Showcase
+        android:id="@+id/library"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
+    <com.khel.app.library.Showcase
+        android:id="@+id/store"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:visibility="gone" />
+
+    <com.khel.app.library.MyGamesScreen
+        android:id="@+id/myGames"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="8dp"
+        android:layout_weight="1"
+        android:visibility="gone" />
+
+    <com.khel.app.library.SearchScreen
+        android:id="@+id/search"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:visibility="gone" />
+
+    <com.khel.app.online.OnlineScreen
+        android:id="@+id/online"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:visibility="gone" />
+
+    <com.khel.app.menu.MenuView
+        android:id="@+id/settings"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginStart="34dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginEnd="48dp"
+        android:layout_weight="1"
+        android:visibility="gone" />
+</LinearLayout>

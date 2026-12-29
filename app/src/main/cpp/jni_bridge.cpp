@@ -82,6 +82,10 @@ JNIEXPORT jstring JNICALL Java_com_khel_app_NativeEngine_scanGames(JNIEnv* env, 
     return to_jstring(env, out.str());
 }
 
+JNIEXPORT jstring JNICALL Java_com_khel_app_NativeEngine_titleOf(JNIEnv* env, jobject, jstring file_name) {
+    return to_jstring(env, khel::clean_title(to_string(env, file_name)));
+}
+
 // options: "key=value" strings. Returns 0 on failure (see lastError()).
 JNIEXPORT jlong JNICALL Java_com_khel_app_NativeEngine_open(JNIEnv* env, jobject, jstring core_path,
                                                             jstring game_path, jstring system_dir,

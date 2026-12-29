@@ -24,7 +24,7 @@ class LibraryTest {
 
     @Test
     fun oneTabForEachConsoleWithGames() {
-        assertEquals(listOf("Search", "Home", "NES", "SNES", "Genres", "Settings"), Library(games, emptyMap()).pages.map { it.label })
+        assertEquals(listOf("Search", "Home", "My Games", "NES", "SNES", "Genres", "Settings"), Library(games, emptyMap()).pages.map { it.label })
         assertEquals(listOf(Page.Home, Page.Settings), Library(emptyList(), emptyMap()).pages)
     }
 
@@ -33,6 +33,22 @@ class LibraryTest {
         val pages = Library(games, emptyMap(), online = true).pages
         assertEquals(listOf(Page.Search, Page.Online, Page.Home), pages.take(3))
         assertEquals(listOf(Page.Home, Page.Settings), Library(emptyList(), emptyMap(), online = true).pages)
+    }
+
+    @Test
+    fun theStoreIsThereEvenWithoutGames() {
+        val pages = Library(games, emptyMap(), store = true).pages
+        assertEquals(listOf(Page.Search, Page.Home, Page.Store, Page.MyGames), pages.take(4))
+        assertEquals(listOf(Page.Home, Page.Store, Page.Settings), Library(emptyList(), emptyMap(), store = true).pages)
+    }
+
+    @Test
+    fun likesTheGenresYouPlay() {
+        val another = game("Jumper", Console.SNES, Genre.PLATFORM)
+        val all = games + another
+        assertEquals(listOf(another), Library(all, mapOf(knight.crc to 1L)).youMayLike(seed = 7).take(1))
+        assertEquals(all.toSet() - knight, Library(all, mapOf(knight.crc to 1L)).youMayLike(seed = 7).toSet())
+        assertEquals(all.size, Library(all, all.associate { it.crc to 1L }).youMayLike(seed = 7).size)  // all played
     }
 
     @Test

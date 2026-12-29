@@ -5,11 +5,13 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// The address of your room server (see server/README.md), for playing with a friend. It stays out of
-// Git: put `khel.server=https://…` in local.properties. Without it the app has no online play.
-val roomServer: String = providers.gradleProperty("khel.server").orNull
-    ?: Properties().apply { rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use(::load) }
-        .getProperty("khel.server", "")
+// Addresses that are only yours. They stay out of Git: put them in local.properties.
+//   khel.server=https://…          your room server (see server/README.md), for playing with a friend
+//   khel.store=https://…           your store (see store/README.md), and the password you gave it
+//   khel.store.password=…
+// Without them the app has no online play or no store.
+val local = Properties().apply { rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use(::load) }
+fun mine(name: String): String = (providers.gradleProperty(name).orNull ?: local.getProperty(name, "")).trim().trimEnd('/')
 
 android {
     namespace = "com.khel.app"
@@ -21,7 +23,9 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
-        buildConfigField("String", "ROOM_SERVER", "\"${roomServer.trim().trimEnd('/')}\"")
+        buildConfigField("String", "ROOM_SERVER", "\"${mine("khel.server")}\"")
+        buildConfigField("String", "STORE", "\"${mine("khel.store")}\"")
+        buildConfigField("String", "STORE_PASSWORD", "\"${mine("khel.store.password")}\"")
 
         ndk {
             // Older Fire TV sticks run 32-bit apps; newer ones are 64-bit.

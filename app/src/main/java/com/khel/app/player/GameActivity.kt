@@ -26,7 +26,6 @@ import com.khel.app.data.GameRepository
 import com.khel.app.input.ControllerMapper
 import com.khel.app.input.PlayerSlots
 import com.khel.app.input.RetroPad
-import com.khel.app.library.Start
 import com.khel.app.menu.Choice
 import com.khel.app.menu.MenuLine
 import com.khel.app.menu.MessageSheet
@@ -42,6 +41,9 @@ import java.util.Date
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
+
+/** The ways to start a game: go on where you stopped, start again, or with a friend at another TV. */
+enum class Start { CONTINUE, TITLE_SCREEN, ONLINE }
 
 /**
  * Plays one game. The GLSurfaceView's thread is the game thread: once per TV

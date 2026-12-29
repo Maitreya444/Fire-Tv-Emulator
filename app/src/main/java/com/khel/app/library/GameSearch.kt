@@ -1,10 +1,9 @@
 package com.khel.app.library
 
+import com.khel.app.data.Card
 import com.khel.app.data.Console
-import com.khel.app.data.Game
 import com.khel.app.data.Genre
 import java.text.Normalizer
-import kotlin.random.Random
 
 /**
  * Finds games by what the player has typed so far. Besides titles it knows consoles,
@@ -12,13 +11,13 @@ import kotlin.random.Random
  *
  * Runs again for every letter, so the slow part (taking names apart) is done once, here.
  */
-class GameSearch(private val games: List<Game>) {
+class GameSearch<T : Card>(games: List<T>) {
 
-    private val entries = games.map(::Entry)
+    private val entries = games.map { Entry(it) }
     private val topics = topicsOf(games)
 
     /** The games that fit [typed], best first: titles that start with it, then everything else. */
-    fun find(typed: String): List<Game> {
+    fun find(typed: String): List<T> {
         val words = wordsOf(typed)
         return if (words.isEmpty()) emptyList() else ranked(words).map { it.second.game }
     }
@@ -37,14 +36,7 @@ class GameSearch(private val games: List<Game>) {
             .take(MOST_SUGGESTIONS).map { it.first }
     }
 
-    /** Games not played yet, those of a genre played before first. [seed] mixes them. */
-    fun youMayLike(lastPlayed: Map<String, Long>, seed: Long): List<Game> {
-        val genres = games.filter { it.crc in lastPlayed }.mapNotNull { it.info.genre }.toSet()
-        return games.filter { it.crc !in lastPlayed }.ifEmpty { games }
-            .shuffled(Random(seed)).sortedByDescending { it.info.genre in genres }.take(MOST_LIKED)
-    }
-
-    private fun ranked(typed: List<String>): List<Pair<Int, Entry>> {
+    private fun ranked(typed: List<String>): List<Pair<Int, Entry<T>>> {
         val all = typed.joinToString("")  // so "megaman" finds "Mega Man"
         return entries.mapNotNull { e -> e.rank(typed, all)?.let { it to e } }.sortedBy { it.first }
     }
@@ -65,7 +57,7 @@ class GameSearch(private val games: List<Game>) {
         fun startsWithInitials(typed: String) = initials.startsWith(typed)
     }
 
-    private class Entry(val game: Game) {
+    private class Entry<T : Card>(val game: T) {
         val title = Name(wordsOf(game.title))
         // "Contra III" is also found with "contra 3".
         private val titles = listOf(title, Name(title.words.map { ROMAN[it] ?: it })).distinctBy { it.key }
@@ -103,7 +95,6 @@ class GameSearch(private val games: List<Game>) {
         const val INSIDE_A_WORD = 3
 
         const val MOST_SUGGESTIONS = 4
-        const val MOST_LIKED = 20
         const val ENOUGH_LETTERS = 3
         const val ENOUGH_GAMES = 3  // for a company to be suggested
 
@@ -142,13 +133,13 @@ class GameSearch(private val games: List<Game>) {
                 .split(BETWEEN_WORDS).filter { it.isNotEmpty() }
 
         /** The genres, consoles and companies of [games], those with the most games first. */
-        fun topicsOf(games: List<Game>): List<Topic> {
+        fun topicsOf(games: List<Card>): List<Topic> {
             fun count(labels: List<String>, isGenre: Boolean = false) =
                 labels.map { Topic(it, isGenre) }.filter { it.name.key.isNotEmpty() }
                     .groupBy { it.name.key }.values.map { same -> same.size to same.first() }
             val companies = games.flatMap { it.info.developer.split(" / ") }.map { it.replace(PART_OF_COMPANY, "") }
             return (count(games.mapNotNull { it.info.genre?.label }, isGenre = true) +
-                count(games.map { it.console.label }) +
+                count(games.mapNotNull { it.console?.label }) +
                 count(companies).filter { it.first >= ENOUGH_GAMES })
                 .sortedByDescending { it.first }.map { it.second }
         }

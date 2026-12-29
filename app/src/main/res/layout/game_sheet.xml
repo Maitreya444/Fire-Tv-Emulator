@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Asks how to start a game. -->
+<!-- The contents of GameSheet. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -35,29 +35,29 @@
             android:textSize="15sp" />
 
         <TextView
-            android:id="@+id/sheetContinue"
-            style="@style/Khel.Button"
-            android:drawableStart="@drawable/ic_play"
-            android:text="@string/continue_game" />
+            android:id="@+id/sheetNote"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:textColor="@color/khel_text"
+            android:textSize="17sp" />
+
+        <ProgressBar
+            android:id="@+id/sheetProgress"
+            style="@style/Khel.Progress"
+            android:layout_marginBottom="12dp" />
+
+        <LinearLayout
+            android:id="@+id/sheetButtons"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
 
         <TextView
-            android:id="@+id/sheetStartOver"
-            style="@style/Khel.Button"
-            android:drawableStart="@drawable/ic_restart"
-            android:text="@string/start_over" />
-
-        <TextView
-            android:id="@+id/sheetOnline"
-            style="@style/Khel.Button"
-            android:drawableStart="@drawable/ic_friends_button"
-            android:text="@string/play_online" />
-
-        <TextView
-            android:id="@+id/sheetTwoPlayers"
+            android:id="@+id/sheetHint"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
-            android:text="@string/two_players_hint"
             android:textColor="@color/khel_dim"
             android:textSize="14sp" />
     </LinearLayout>

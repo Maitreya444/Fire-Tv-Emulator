@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The contents of Showcase: the game you are on, then the shelves. -->
+<merge xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:parentTag="android.widget.FrameLayout">
+
+    <!-- Only the upper part of the picture shows: it runs out into the shelves. -->
+    <FrameLayout
+        android:layout_width="440dp"
+        android:layout_height="200dp"
+        android:layout_gravity="top|end">
+
+        <ImageView
+            android:id="@+id/picture"
+            android:layout_width="match_parent"
+            android:layout_height="330dp"
+            android:contentDescription="@null"
+            android:scaleType="fitEnd" />
+
+        <View
+            android:layout_width="150dp"
+            android:layout_height="match_parent"
+            android:background="@drawable/fade_left" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="100dp"
+            android:layout_gravity="bottom"
+            android:background="@drawable/fade_bottom" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:minHeight="164dp"
+            android:orientation="vertical"
+            android:paddingStart="48dp"
+            android:paddingEnd="456dp">
+
+            <TextView
+                android:id="@+id/title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:textColor="@color/khel_text"
+                android:textSize="30sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/facts"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:textColor="@color/khel_dim"
+                android:textSize="15sp" />
+
+            <TextView
+                android:id="@+id/hint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:textColor="@color/khel_text"
+                android:textSize="15sp" />
+
+            <TextView
+                android:id="@+id/showcaseButton"
+                style="@style/Khel.Button"
+                android:layout_width="220dp"
+                android:gravity="center"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <androidx.leanback.widget.VerticalGridView
+            android:id="@+id/shelves"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            app:focusOutFront="true" />
+    </LinearLayout>
+</merge>

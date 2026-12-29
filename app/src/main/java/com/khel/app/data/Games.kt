@@ -20,13 +20,15 @@ enum class Console(val key: String, val label: String, val core: String) {
 
 data class Game(
     val path: String,
-    val title: String,
-    val console: Console,
+    override val title: String,
+    override val console: Console,
     val crc: String,
     val size: Long,
     val coverPath: String?,
-    val info: GameInfo = GameInfo(),
-)
+    override val info: GameInfo = GameInfo(),
+) : Card {
+    override val picture: File? get() = coverPath?.let(::File)
+}
 
 /** Where games, saves and cores live, and how to find them. */
 class GameRepository(private val context: Context) {
@@ -41,12 +43,20 @@ class GameRepository(private val context: Context) {
     val systemDir: File = File(context.filesDir, "system")
     val cacheDir: File = File(context.cacheDir, "games")
 
-    fun scan(): List<Game> {
+    /** All games on this TV. Slow the first time. */
+    fun scan(): List<Game> = synchronized(ONE_AT_A_TIME) {  // the library and the store both ask
         sharedGamesDir.mkdirs()  // fails quietly without permission; that's fine
-        val roots = listOfNotNull(sharedGamesDir, appGamesDir).map { it.absolutePath }.toTypedArray()
-        val cache = File(context.filesDir, "scan-cache.tsv").absolutePath
-        val known = GameInfoTable(context.assets.open("game-info.tsv").reader())
-        return NativeEngine.scanGames(roots, cache).lineSequence()
+        read(listOfNotNull(sharedGamesDir, appGamesDir), File(context.filesDir, "scan-cache.tsv").absolutePath)
+    }
+
+    /** The game in [folder], or null if Khel can't play what is in there. */
+    fun identify(folder: File): Game? = read(listOf(folder), cachePath = "").firstOrNull()
+
+    fun gameInfoTable() = GameInfoTable(context.assets.open("game-info.tsv").reader())
+
+    private fun read(folders: List<File>, cachePath: String): List<Game> {
+        val known = gameInfoTable()
+        return NativeEngine.scanGames(folders.map { it.absolutePath }.toTypedArray(), cachePath).lineSequence()
             .filter { it.isNotBlank() }
             .mapNotNull { line ->
                 val f = line.split('\t')
@@ -58,6 +68,17 @@ class GameRepository(private val context: Context) {
                 )
             }
             .toList()
+    }
+
+    /** Deletes a game and its picture. What was saved in it stays, for when it comes back. */
+    fun delete(game: Game): Boolean {
+        val file = File(game.path)
+        if (!file.delete()) return false
+        val sameName = file.parentFile?.listFiles { f -> f.nameWithoutExtension == file.nameWithoutExtension }.orEmpty()
+        val picture = game.picture
+        // Another version of the game may use the same picture.
+        if (picture != null && sameName.all { it == picture }) picture.delete()
+        return true
     }
 
     /** Cores are packaged in the APK as lib<core>_libretro.so (see scripts/build-cores). */
@@ -78,5 +99,7 @@ class GameRepository(private val context: Context) {
     companion object {
         /** How the name of an auto save ends; see save_store.h. */
         const val AUTO_SAVE = ".auto.state"
+
+        private val ONE_AT_A_TIME = Any()
     }
 }

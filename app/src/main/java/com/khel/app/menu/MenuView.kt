@@ -88,9 +88,7 @@ class MenuView(context: Context, attrs: AttributeSet?) : LinearLayout(context, a
         if (hadFocus && !hasFocus()) focusLines()  // that line or choice is gone
     }
 
-    fun focusLines() {
-        row(current)?.requestFocus()
-    }
+    fun focusLines(): Boolean = row(current)?.requestFocus() ?: false
 
     /** From the choices to their line. False if you are not in the choices. */
     fun goBack(): Boolean {

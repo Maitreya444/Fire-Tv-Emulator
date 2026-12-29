@@ -10,10 +10,11 @@ khel/
 │     │  ├─ NativeEngine.kt       the only Kotlin → C++ door
 │     │  ├─ KhelApp.kt            keeps controllers awake while the app is showing
 │     │  ├─ MainActivity.kt       the library screen
-│     │  ├─ library/              what is on it (Library), tabs, shelves, search, pictures, play sheet
+│     │  ├─ library/              what is on it (Library), tabs, shelves, search, My Games, pictures, game sheet
+│     │  ├─ store/                games to download: Store, StoreServer, StoreGame, the page
 │     │  ├─ menu/                 what Settings and the pause menu are made of: MenuView, sheets
 │     │  ├─ online/               play with a friend: room server, code sheet, page to type a code
-│     │  ├─ data/                 Games: consoles, scanning, files. GameInfo: genre, year, players
+│     │  ├─ data/                 Games: consoles, scanning, files. GameInfo: genre, year, players. Card
 │     │  ├─ input/                RetroPad bits, ControllerMapper, PlayerSlots, BluetoothWaker, HidService
 │     │  ├─ player/               GameActivity: game screen, GL thread. PauseMenu
 │     │  ├─ settings/             screen size (game → console → default), run-ahead, the Settings page
@@ -26,7 +27,7 @@ khel/
 │     │  ├─ frame_timing.*        keeps finished pictures from queueing up
 │     │  ├─ oboe_audio.*          low-latency audio output
 │     │  └─ android_log.*         engine logs → logcat
-│     ├─ assets/game-info.tsv     made by scripts/make-game-info.py
+│     ├─ assets/game-info.tsv, title-pictures.tsv    made by scripts/make-game-info.py
 │     └─ jniLibs/<abi>/           cores from scripts/build-cores (not in Git)
 ├─ engine/                      pure C++17, testable on a PC
 │  ├─ include/khel/
@@ -47,9 +48,10 @@ khel/
 ├─ third_party/libretro/        libretro.h (MIT)
 ├─ third_party/libjuice/        connects two homes (MPL 2.0), a git submodule, never edited
 ├─ server/                      the room server, for Cloudflare Workers (its own README)
+├─ store/                       the store, a script for Google Drive (its own README)
 ├─ tools/desktop-runner/        runs a core on a PC, saves a screenshot, can be an online player
 ├─ scripts/build-cores.*        builds cores with the NDK
-├─ scripts/make-game-info.py    makes the genre list from libretro-database
+├─ scripts/make-game-info.py    makes the genre list from libretro-database, and the list of title pictures
 └─ docs/
 ```
 
@@ -71,8 +73,11 @@ khel/
 GameScanner (engine) → Game: file, console, title, CRC
   → GameInfoTable: console + title key → genre, year, players, developer
   → Library.shelves(page): the rows of Home, of one console, or of the genres
-  → MainActivity: tabs, the big picture, a VerticalGridView of HorizontalGridViews (Leanback)
+  → Showcase: the big picture, a VerticalGridView of HorizontalGridViews (Leanback)
 ```
+
+`MainActivity` has the tabs and one view for each kind of page. `Showcase`, the cards, the sheet and the search work with
+a `Card`: a `Game` on this TV or a `StoreGame` in the store. So both look and behave the same.
 
 `Library`, `GameSearch` and `GameInfo` use no Android classes, so they are tested on the PC (`app/src/test`).
 Games are matched by title, not CRC: many NES files have a header that changes the CRC. `titleKey` in
@@ -91,6 +96,34 @@ The order of the results:
 4. titles with it inside a word ("man" → Batman)
 
 Accents, apostrophes, spaces and a leading "The" don't matter, and "3" also finds "III".
+
+### Store
+
+```
+Google Drive folder ← store/Code.gs (Google Apps Script, in the owner's account)
+  ← StoreServer: POST {password, what} → 302 → JSON, or the file in Base64
+    ← Store: keeps the list, downloads one game after the other, tells its listener
+      ← StorePage: shelves, marks on the cards, the sheet with the progress
+```
+
+- The app knows its store from `khel.store` and `khel.store.password` in `local.properties`. Without them there is
+  no Store tab. Both are inside the APK, so an APK gives its owner's games to whoever has it.
+- The script gives out one folder, read-only, and only files inside it. A TV can't sign in to Google Drive by
+  itself: Google lets TVs see only files that the same app made.
+- `StoreList` reads the list. The console comes from the file's ending, its folder, or its title if only one
+  console has a game with this title. Otherwise the game is under "Other games", and shows its console after the
+  download. Files for other machines, and files over 32 MB, are left out.
+- A download goes to `files/Arriving/` first. There the engine's scanner must recognise it. Then it moves to
+  `files/Games/<console>/` in the app's own folder on the shared storage, which needs no permission. 50 MB always stay free.
+- `GamesHere` knows which of the store's games are on this TV: by CRC if this TV downloaded it, else by file name.
+- Pictures: the file next to the game in the store, or the title screen from thumbnails.libretro.com, which is
+  asked only for this picture's name. `title-pictures.tsv` has the names. A downloaded game keeps its picture.
+- The list from last time is shown at once, and a new one replaces it when it comes.
+
+### My Games
+
+`MyGamesScreen` lists all games of one console, or all, with their size. Deleting removes the game file and its
+picture. The saves stay: they are named by the game's CRC, so the same game finds them again.
 
 ### Menus
 
@@ -274,9 +307,11 @@ cmake -S engine -B build/tsan -DKHEL_SANITIZE=thread && cmake --build build/tsan
 `build/engine/desktop_runner <core.so> <game> [frames] [out.ppm]` runs a real core (built for Linux
 with `make` in its folder) and saves a screenshot.
 
-The app's own logic (rows, genres, titles, the room server's answers): `.\gradlew testDebugUnitTest`.
+The app's own logic (rows, genres, titles, the answers of the room server and the store): `.\gradlew testDebugUnitTest`.
 
 The room server: `npm test` in `server/`. It runs the real server on your PC, with a pretend relay.
+
+The store: `npm test` in `store/`. It runs the real script, with a folder on your PC in place of Google Drive.
 
 On the stick: `adb logcat -s khel` shows the log. **Settings → Controller test** shows how often a
 controller reports, and flashes a square for slow-motion lag measurements.
@@ -297,6 +332,7 @@ The measuring itself slowed the stick down. Without it, an SNES game left out ab
 
 ## Known gaps
 
+- The store was tried on a virtual TV with a stand-in for Google. Not yet with the real Google Drive, and not on a stick.
 - Online play was tried between a virtual TV and a PC, also through the real server at Cloudflare. Never on
   a stick, never between two real homes, and never through Cloudflare's relay.
 - Online play is for NES only (`Rooms.canPlay`). The other cores must first show that two of them stay in step.

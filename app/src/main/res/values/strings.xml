@@ -4,11 +4,13 @@
     <string name="looking">Looking for games…</string>
     <string name="no_games">No games yet</string>
     <string name="no_games_hint">Copy games to %1$s. Then go to Settings and choose “Look for new games”.</string>
+    <string name="no_games_hint_store">Get some from the Store. Or copy games to %1$s, go to Settings and choose “Look for new games”.</string>
     <string name="press_a">Press A to play</string>
     <string name="press_a_continue">Played %1$s. Press A to continue</string>
     <string name="continue_game">Continue where you stopped</string>
     <string name="start_over">Start from the title screen</string>
     <string name="play_game">Play</string>
+    <string name="try_again">Try again</string>
     <string name="play_online">Play online with a friend</string>
     <string name="two_players_hint">For a 2-player game, start from the title screen and choose 2 players there.</string>
     <string name="search_hint">Search for a game, console, genre or company</string>
@@ -22,6 +24,46 @@
         <item quantity="one">%d game found</item>
         <item quantity="other">%d games found</item>
     </plurals>
+
+    <!-- The store -->
+    <string name="store_open">Open the Store</string>
+    <string name="store_looking">Looking in the store…</string>
+    <string name="store_looking_about">The first time this can take a minute.</string>
+    <string name="store_empty">The store is empty</string>
+    <string name="store_empty_about">Put games into your store’s folder in Google Drive. Khel can play NES, SNES, Game Boy, Mega Drive, Master System and Game Gear games.</string>
+    <string name="store_closed">The store doesn’t open</string>
+    <string name="store_new">New in the store</string>
+    <string name="store_other">Other games</string>
+    <string name="store_press_a">Press A to download</string>
+    <string name="store_on_tv">On this TV. Press A to play</string>
+    <string name="store_waiting">Waiting for the download before it…</string>
+    <string name="store_connecting">Starting the download…</string>
+    <string name="store_arriving">Downloading… %1$d%%</string>
+    <string name="store_preparing">Getting it ready…</string>
+    <string name="store_ready">Downloaded. Ready to play!</string>
+    <string name="store_failed">The download failed. Press A to see why</string>
+    <string name="store_download">Download</string>
+    <string name="store_background">Go on in the background</string>
+    <string name="store_call_off">Stop the download</string>
+    <string name="store_no_internet">Khel can’t reach the store. Check the TV’s Wi-Fi.</string>
+    <string name="store_wrong_password">The store doesn’t know this app: their passwords are different.</string>
+    <string name="store_no_folder">The store finds no folder with a star in Google Drive.</string>
+    <string name="store_several_folders">More than one folder in Google Drive has a star, so the store doesn’t know which one has the games.</string>
+    <string name="store_problem">The store has a problem: %1$s</string>
+    <string name="store_other_answer">The answer didn’t come from the store. Maybe its address changed.</string>
+    <string name="store_not_a_game">Khel can’t play this file. It may be for another console.</string>
+    <string name="store_no_space">There is not enough space on this TV. Delete some games in My Games first.</string>
+
+    <!-- My Games -->
+    <string name="my_games">My Games</string>
+    <string name="my_games_all">All games</string>
+    <string name="my_games_space">%1$s of games\n%2$s free on this TV</string>
+    <string name="my_games_hint">Choose a game to play or delete it</string>
+    <string name="delete_game">Delete from this TV</string>
+    <string name="delete_really">Delete “%1$s” from this TV? What you saved in it stays, for when you get the game again.</string>
+    <string name="delete_yes">Yes, delete it</string>
+    <string name="delete_no">No, keep it</string>
+    <string name="delete_failed">Khel may not delete this file: %1$s</string>
 
     <!-- Settings -->
     <string name="section_picture">Picture</string>
@@ -105,7 +147,6 @@
     <string name="online_waiting_for_friend">Waiting for your friend…</string>
     <string name="online_friend_came">Your friend is here. Connecting…</string>
     <string name="online_connecting">Connecting to your friend…</string>
-    <string name="online_try_again">Try again</string>
     <string name="online_cancel">Cancel</string>
 
     <!-- Online play: during the game -->

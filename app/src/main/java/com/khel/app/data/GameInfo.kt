@@ -54,10 +54,13 @@ class GameInfoTable(reader: Reader) {
         }
     }
 
-    fun find(console: Console, title: String): GameInfo =
-        // One game can have two names: "Sonic 3D Blast ~ Sonic 3D Flickies' Island".
-        title.split(" ~ ").firstNotNullOfOrNull { lines["${console.key}\t${titleKey(it)}"] }?.let(::parse)
-            ?: GameInfo()
+    fun find(console: Console, title: String): GameInfo = lineOf(console, title)?.let(::parse) ?: GameInfo()
+
+    fun has(console: Console, title: String): Boolean = lineOf(console, title) != null
+
+    // One game can have two names: "Sonic 3D Blast ~ Sonic 3D Flickies' Island".
+    private fun lineOf(console: Console, title: String): String? =
+        title.split(" ~ ").firstNotNullOfOrNull { lines["${console.key}\t${titleKey(it)}"] }
 
     private fun parse(line: String): GameInfo {
         val (genre, players, year, developer) = line.split('\t', limit = 4)

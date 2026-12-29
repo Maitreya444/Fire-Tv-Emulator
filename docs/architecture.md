@@ -8,12 +8,13 @@ khel/
 │  └─ src/main/
 │     ├─ java/com/khel/app/
 │     │  ├─ NativeEngine.kt       the only Kotlin → C++ door
-│     │  ├─ MainActivity.kt       test game list (Look 3 library replaces it)
-│     │  ├─ GameListAdapter.kt    its rows, with covers
-│     │  ├─ data/Games.kt         consoles, scanning, where files live
-│     │  ├─ input/                RetroPad bits, ControllerMapper, PlayerSlots, BluetoothWaker
+│     │  ├─ KhelApp.kt            keeps controllers awake while the app is showing
+│     │  ├─ MainActivity.kt       the library screen
+│     │  ├─ library/              what is on it (Library), tabs, shelves, pictures, play sheet
+│     │  ├─ data/                 Games: consoles, scanning, files. GameInfo: genre, year, players
+│     │  ├─ input/                RetroPad bits, ControllerMapper, PlayerSlots, BluetoothWaker, HidService
 │     │  ├─ player/GameActivity   game screen, GL thread, pause menu
-│     │  ├─ settings/Settings.kt  screen size (game → console → default), run-ahead
+│     │  ├─ settings/             screen size (game → console → default), run-ahead, their menu
 │     │  └─ tools/                controller / lag test
 │     ├─ cpp/                     Android-only C++
 │     │  ├─ jni_bridge.cpp        the only C++ ← Kotlin door
@@ -23,6 +24,7 @@ khel/
 │     │  ├─ frame_timing.*        keeps finished pictures from queueing up
 │     │  ├─ oboe_audio.*          low-latency audio output
 │     │  └─ android_log.*         engine logs → logcat
+│     ├─ assets/game-info.tsv     made by scripts/make-game-info.py
 │     └─ jniLibs/<abi>/           cores from scripts/build-cores (not in Git)
 ├─ engine/                      pure C++17, testable on a PC
 │  ├─ include/khel/
@@ -36,11 +38,12 @@ khel/
 │  │  ├─ save_store.h, save_worker.h, bmp.h
 │  │  ├─ rom.h, zip_reader.h, console.h, game_scanner.h
 │  │  └─ log.h, dynamic_library.h, libretro_ext.h
-│  └─ tests/                      73 tests + fake_core.cpp (a stand-in core)
+│  └─ tests/                      76 tests + fake_core.cpp (a stand-in core)
 ├─ cores/                       libretro cores as git submodules, never edited
 ├─ third_party/libretro/        libretro.h (MIT)
 ├─ tools/desktop-runner/        runs a core on a PC, saves a screenshot
 ├─ scripts/build-cores.*        builds cores with the NDK
+├─ scripts/make-game-info.py    makes the genre list from libretro-database
 └─ docs/
 ```
 
@@ -52,6 +55,19 @@ khel/
    Pinning keeps save states compatible. One core is loaded at a time
    (libretro callbacks have no user-data pointer).
 4. **Your games stay out of Git.**
+
+## Library
+
+```
+GameScanner (engine) → Game: file, console, title, CRC
+  → GameInfoTable: console + title key → genre, year, players, developer
+  → Library.shelves(page): the rows of Home, of one console, or of the genres
+  → MainActivity: tabs, the big picture, a VerticalGridView of HorizontalGridViews (Leanback)
+```
+
+`Library` and `GameInfo` use no Android classes, so they are tested on the PC (`app/src/test`).
+Games are matched by title, not CRC: many NES files have a header that changes the CRC. `titleKey` in
+`GameInfo.kt` and `title_key` in `make-game-info.py` must stay the same.
 
 ## Threads
 
@@ -104,10 +120,19 @@ Controller → KeyEvent / MotionEvent (GameActivity)
   → read by the core inside retro_run    no queue, no extra frame
 ```
 
-Bluetooth itself can be the slowest part. Fire OS lets a classic-Bluetooth controller send only every
-112 ms, from seven seconds after its link last woke up. `BluetoothWaker` wakes it again each time.
-Then it sends every 5 ms (measured with the Ares: about 90% of the time). Bluetooth LE controllers
-don't need it.
+Bluetooth itself can be the slowest part. Fire OS puts the link of a classic-Bluetooth controller to
+sleep seven seconds after it was last used. The controller then sends only every 112 ms instead of
+every 5 ms, and pressing buttons doesn't wake it. `BluetoothWaker` prevents that:
+
+- It wakes the link by opening a new channel to the controller.
+- Every 3 seconds it asks the controller a tiny question through `HidService`, over the channel that
+  is already there. Each one starts Android's seven seconds again, so the link doesn't fall asleep.
+  A question can't wake a sleeping link.
+- `HidService` calls an Android service by number. It works on Android 9 only, and checks the numbers
+  first. Elsewhere the waker opens a new channel every 7.3 seconds, which keeps the link quick about
+  90% of the time (measured with the Ares).
+
+Bluetooth LE controllers don't need it.
 
 ## Saves
 
@@ -122,6 +147,7 @@ Every write goes to `.tmp` and is renamed into place, so a power cut can't corru
 - Core options are each core's defaults (`coreOptions()` in GameActivity is the place to add some).
 - No free homebrew games bundled yet (`app/src/main/assets/games/`).
 - Per-controller remap UI is still to do.
-- `BluetoothWaker` does nothing on Android 12 and newer, or when only one of two paired controllers
-  with the same name is connected. When a controller doesn't answer a wake-up request (the Ares: about
-  every two minutes), it can still be slow for about 8 seconds.
+- `BluetoothWaker` does nothing on Android 12 and newer. On versions other than 9 it also does nothing
+  when only one of two paired controllers with the same name is connected.
+- Not measured on the stick yet: how well the 3-second questions keep the Ares awake, and the speed of
+  the SNES, Mega Drive and Game Boy cores. On a PC, SNES needs about twice the time of NES.

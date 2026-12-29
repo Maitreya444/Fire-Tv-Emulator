@@ -1,7 +1,15 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
+// The address of your room server (see server/README.md), for playing with a friend. It stays out of
+// Git: put `khel.server=https://…` in local.properties. Without it the app has no online play.
+val roomServer: String = providers.gradleProperty("khel.server").orNull
+    ?: Properties().apply { rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use(::load) }
+        .getProperty("khel.server", "")
 
 android {
     namespace = "com.khel.app"
@@ -13,6 +21,7 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+        buildConfigField("String", "ROOM_SERVER", "\"${roomServer.trim().trimEnd('/')}\"")
 
         ndk {
             // Older Fire TV sticks run 32-bit apps; newer ones are 64-bit.
@@ -47,6 +56,7 @@ android {
 
     buildFeatures {
         prefab = true  // lets CMake find Oboe from the Gradle package
+        buildConfig = true
     }
 
     packaging {
@@ -73,4 +83,6 @@ dependencies {
     implementation("com.google.oboe:oboe:1.9.3")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")  // on a TV it is part of Android
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 }

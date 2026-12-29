@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- For trying online play with a room server on the PC (`npm start` in server/). -->
+    <application android:networkSecurityConfig="@xml/test_server" />
+</manifest>

@@ -14,6 +14,7 @@
 
 #include "khel/console.h"
 #include "khel/game_scanner.h"
+#include "khel/ice_link.h"
 #include "khel/log.h"
 #include "khel/save_store.h"
 #include "khel/version.h"
@@ -203,6 +204,52 @@ JNIEXPORT jstring JNICALL Java_com_khel_app_NativeEngine_slotInfo(JNIEnv* env, j
         out << s.slot << '\t' << (s.exists ? 1 : 0) << '\t' << s.saved_at_ms << '\n';
     }
     return to_jstring(env, out.str());
+}
+
+// ---- online play: UI thread ----
+
+// their_description: empty for a host. Returns null on success, otherwise the reason.
+JNIEXPORT jstring JNICALL Java_com_khel_app_NativeEngine_openOnline(
+    JNIEnv* env, jobject, jlong handle, jboolean host, jlong key, jstring stun_host, jint stun_port,
+    jstring relay_host, jint relay_port, jstring relay_user, jstring relay_password, jstring their_description) {
+    khel::IceServers servers;
+    servers.stun_host = to_string(env, stun_host);
+    servers.stun_port = static_cast<std::uint16_t>(stun_port);
+    servers.relay_host = to_string(env, relay_host);
+    servers.relay_port = static_cast<std::uint16_t>(relay_port);
+    servers.relay_user = to_string(env, relay_user);
+    servers.relay_password = to_string(env, relay_password);
+    std::string error;
+    if (session(handle)->open_online(host ? khel::OnlineRole::Host : khel::OnlineRole::Guest,
+                                     static_cast<std::uint64_t>(key), servers, to_string(env, their_description),
+                                     error)) {
+        return nullptr;
+    }
+    return to_jstring(env, error);
+}
+
+JNIEXPORT jstring JNICALL Java_com_khel_app_NativeEngine_onlineDescription(JNIEnv* env, jobject, jlong handle) {
+    return to_jstring(env, session(handle)->online_description());
+}
+
+JNIEXPORT jboolean JNICALL Java_com_khel_app_NativeEngine_connectOnline(JNIEnv* env, jobject, jlong handle,
+                                                                        jstring their_description) {
+    return session(handle)->connect_online(to_string(env, their_description));
+}
+
+// phase \t end \t round-trip-ms \t delay-frames \t waiting(0/1) \t friend-paused(0/1), or empty
+JNIEXPORT jstring JNICALL Java_com_khel_app_NativeEngine_onlineStatus(JNIEnv* env, jobject, jlong handle) {
+    const auto s = session(handle)->emulator().online_status();
+    if (!s) return to_jstring(env, {});
+    std::ostringstream out;
+    out << static_cast<int>(s->phase) << '\t' << static_cast<int>(s->end) << '\t'
+        << static_cast<int>(s->round_trip_ms + 0.5f) << '\t' << s->delay_frames << '\t' << (s->waiting ? 1 : 0)
+        << '\t' << (s->friend_paused ? 1 : 0);
+    return to_jstring(env, out.str());
+}
+
+JNIEXPORT void JNICALL Java_com_khel_app_NativeEngine_stopOnline(JNIEnv*, jobject, jlong handle) {
+    session(handle)->stop_online();
 }
 
 // console-key \t crc \t aspect \t fps \t core-name \t core-version

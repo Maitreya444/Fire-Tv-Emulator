@@ -9,6 +9,8 @@
     <string name="press_a_continue">Played %1$s. Press A to continue</string>
     <string name="continue_game">Continue where you stopped</string>
     <string name="start_over">Start from the title screen</string>
+    <string name="play_game">Play</string>
+    <string name="play_online">Play online with a friend</string>
     <string name="two_players_hint">For a 2-player game, start from the title screen and choose 2 players there.</string>
     <string name="search_hint">Search for a game, console, genre or company</string>
     <string name="key_space">Space</string>
@@ -21,4 +23,44 @@
         <item quantity="one">%d game found</item>
         <item quantity="other">%d games found</item>
     </plurals>
+
+    <!-- Online play: the page to type a code -->
+    <string name="online_heading">Play with a friend far away</string>
+    <string name="online_type_code">Type the code that your friend sees on their TV.</string>
+    <string name="online_how_to_invite">Want to start the game yourself? Open a NES game for two players and choose “Play online with a friend”. Khel then shows a code to tell your friend.</string>
+    <string name="online_looking">Looking for your friend…</string>
+    <string name="online_not_here">Your friend is playing “%1$s”. You don’t have that game: copy the same file to this TV.</string>
+    <string name="online_other_file">You have “%1$s”, but not the same file as your friend. Both of you need the same file.</string>
+
+    <!-- Online play: before the game starts -->
+    <string name="online_tell_friend">Tell your friend this code.</string>
+    <string name="online_friend_opens">They open Khel, choose</string>
+    <string name="online_friend_types">at the top, and type it in.</string>
+    <string name="online_getting_code">Getting a code…</string>
+    <string name="online_getting_new_code">Getting a new code…</string>
+    <string name="online_waiting_for_friend">Waiting for your friend…</string>
+    <string name="online_friend_came">Your friend is here. Connecting…</string>
+    <string name="online_connecting">Connecting to your friend…</string>
+    <string name="online_try_again">Try again</string>
+    <string name="online_cancel">Cancel</string>
+
+    <!-- Online play: during the game -->
+    <string name="online_player_1">Connected. You are player 1.</string>
+    <string name="online_player_2">Connected. You are player 2.</string>
+    <string name="online_friend_paused">Your friend has paused the game.</string>
+    <string name="online_friend_slow">Waiting for your friend…</string>
+    <string name="online_play_on">%1$s You can play on.</string>
+
+    <!-- Online play: what can go wrong -->
+    <string name="online_no_internet">Khel can’t reach the internet. Check the TV’s Wi-Fi.</string>
+    <string name="online_no_such_code">There is no game with this code. Ask your friend for it again.</string>
+    <string name="online_code_used">Somebody else used this code already. Your friend can make a new one.</string>
+    <string name="online_too_many_tries">Too many tries. Wait a minute.</string>
+    <string name="online_server_problem">Khel’s server has a problem. Try again later.</string>
+    <string name="online_no_way">Khel found no way to your friend’s TV. Try again. If that doesn’t help, one of you can try another internet connection, like a phone’s hotspot.</string>
+    <string name="online_lost">The connection to your friend was lost.</string>
+    <string name="online_friend_left">Your friend left the game.</string>
+    <string name="online_different_game">You and your friend don’t have the same file of this game.</string>
+    <string name="online_different_version">You and your friend have different versions of Khel. Install the newest one on both TVs.</string>
+    <string name="online_failed">This game can’t be played online.</string>
 </resources>

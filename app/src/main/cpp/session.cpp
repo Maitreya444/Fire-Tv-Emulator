@@ -45,6 +45,30 @@ void Session::set_screen(const ScreenSettings& s) {
     screen_ = s;
 }
 
+bool Session::open_online(OnlineRole role, std::uint64_t key, const IceServers& servers,
+                          const std::string& friends_description, std::string& error) {
+    stop_online();
+    link_ = IceLink::open(servers, friends_description, error);
+    if (!link_) return false;
+    online_role_ = role;
+    online_key_ = key;
+    if (!friends_description.empty()) emulator_->start_online(role, key, link_);
+    return true;
+}
+
+std::string Session::online_description() const { return link_ ? link_->description() : std::string(); }
+
+bool Session::connect_online(const std::string& friends_description) {
+    if (!link_ || !link_->connect(friends_description)) return false;
+    emulator_->start_online(online_role_, online_key_, link_);
+    return true;
+}
+
+void Session::stop_online() {
+    emulator_->stop_online();  // first: it says goodbye over the link
+    link_.reset();
+}
+
 void Session::run_unseen(std::int64_t frame_time_ns) {
     emulator_->run_display_frame(frame_time_ns);
     log_audio_health(frame_time_ns);

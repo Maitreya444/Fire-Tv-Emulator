@@ -6,6 +6,7 @@ package com.khel.app
  *
  * A running game is a `Long` handle. Rules:
  *  - surfaceCreated / surfaceChanged / drawFrame / runUnseen: GL thread only.
+ *  - the ones for online play: UI thread only.
  *  - everything else: any thread.
  *  - close(): exactly once, after the GL thread has stopped drawing.
  */
@@ -56,6 +57,28 @@ object NativeEngine {
 
     /** One line per slot 0..4: slot \t exists(0/1) \t savedAtMillis */
     external fun slotInfo(handle: Long): String
+
+    /**
+     * Online play, step 1: finds out how this TV can be reached. [theirDescription] is empty for
+     * the host; a guest has the host's and connects at once. Returns null, or why it failed.
+     * Used only through [com.khel.app.online.OnlineGame].
+     */
+    external fun openOnline(
+        handle: Long, host: Boolean, key: Long, stunHost: String, stunPort: Int,
+        relayHost: String, relayPort: Int, relayUser: String, relayPassword: String, theirDescription: String,
+    ): String?
+
+    /** Step 2: what the other TV needs to know to reach this one. Empty until it is complete. */
+    external fun onlineDescription(handle: Long): String
+
+    /** Step 3, host only: a friend has come. False if their description can't be read. */
+    external fun connectOnline(handle: Long, theirDescription: String): Boolean
+
+    /** For [com.khel.app.online.OnlineStatus]; empty when not online. */
+    external fun onlineStatus(handle: Long): String
+
+    /** The host's game goes on alone; a guest's stands still. */
+    external fun stopOnline(handle: Long)
 
     /** console \t crc \t aspect \t fps \t coreName \t coreVersion */
     external fun gameInfo(handle: Long): String

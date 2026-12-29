@@ -16,6 +16,11 @@ sealed interface Page {
         override val label = "Search"
     }
 
+    /** Has a screen of its own too: [com.khel.app.online.OnlineScreen]. */
+    data object Online : Page {
+        override val label = "Play with a friend"
+    }
+
     data object Home : Page {
         override val label = "Home"
     }
@@ -34,16 +39,22 @@ sealed interface Page {
  * without games, are left out.
  *
  * [lastPlayed]: when each game was last played, by [Game.crc]; games never played aren't in it.
+ * [online]: there is a server to play with a friend.
  */
-class Library(private val games: List<Game>, private val lastPlayed: Map<String, Long>) {
+class Library(
+    private val games: List<Game>,
+    private val lastPlayed: Map<String, Long>,
+    private val online: Boolean = false,
+) {
 
     private val consoles = Console.entries.filter { c -> games.any { it.console == c } }
 
     val pages: List<Page> =
-        if (games.isEmpty()) emptyList() else listOf(Page.Search, Page.Home) + consoles.map(Page::OneConsole) + Page.Genres
+        if (games.isEmpty()) emptyList()
+        else listOfNotNull(Page.Search, Page.Online.takeIf { online }, Page.Home) + consoles.map(Page::OneConsole) + Page.Genres
 
     fun shelves(page: Page): List<Shelf> = when (page) {
-        Page.Search -> emptyList()
+        Page.Search, Page.Online -> emptyList()
         Page.Home -> listOf(continuePlaying(games)) + consoles.map { c -> Shelf(c.label, on(c)) } +
             forTwo(games) + byGenre(games)
         is Page.OneConsole -> on(page.console).let { its ->

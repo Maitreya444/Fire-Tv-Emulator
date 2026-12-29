@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The contents of OnlineSheet: the code to tell a friend. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:gravity="center"
+    android:orientation="vertical"
+    android:paddingStart="120dp"
+    android:paddingEnd="120dp">
+
+    <TextView
+        android:id="@+id/onlineTitle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:singleLine="true"
+        android:textColor="@color/khel_dim"
+        android:textSize="18sp" />
+
+    <!-- Big enough to read from the sofa. The padding makes up for the space after the last letter. -->
+    <TextView
+        android:id="@+id/onlineCode"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:letterSpacing="0.25"
+        android:paddingStart="28dp"
+        android:paddingEnd="0dp"
+        android:textColor="@color/khel_text"
+        android:textSize="112sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:id="@+id/onlineCodeHint"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/online_tell_friend"
+            android:textColor="@color/khel_text"
+            android:textSize="19sp" />
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/online_friend_opens"
+                android:textColor="@color/khel_dim"
+                android:textSize="16sp" />
+
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_marginStart="7dp"
+                android:layout_marginEnd="7dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_friends" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/online_friend_types"
+                android:textColor="@color/khel_dim"
+                android:textSize="16sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/onlineState"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="26dp"
+        android:layout_marginBottom="10dp"
+        android:gravity="center_horizontal"
+        android:textColor="@color/khel_text"
+        android:textSize="19sp" />
+
+    <TextView
+        android:id="@+id/onlineTryAgain"
+        style="@style/Khel.Button"
+        android:layout_width="260dp"
+        android:gravity="center"
+        android:text="@string/online_try_again"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/onlineCancel"
+        style="@style/Khel.Button"
+        android:layout_width="260dp"
+        android:gravity="center"
+        android:text="@string/online_cancel" />
+</LinearLayout>

@@ -11,18 +11,27 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.view.Choreographer
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.TextView
 import android.widget.Toast
 import com.khel.app.NativeEngine
 import com.khel.app.R
 import com.khel.app.data.Console
+import com.khel.app.data.Game
 import com.khel.app.data.GameRepository
 import com.khel.app.input.ControllerMapper
 import com.khel.app.input.PlayerSlots
 import com.khel.app.input.RetroPad
+import com.khel.app.library.Start
+import com.khel.app.online.OnlineGame
+import com.khel.app.online.RoomGame
+import com.khel.app.online.Rooms
+import com.khel.app.online.Seat
 import com.khel.app.settings.ScreenMode
 import com.khel.app.settings.Settings
 import java.text.DateFormat
@@ -40,7 +49,7 @@ import javax.microedition.khronos.opengles.GL10
  * showed up two frames later. Android also hands over D-pad and stick movement
  * just before it calls [vsync], so each frame starts with the newest input.
  */
-class GameActivity : Activity(), InputManager.InputDeviceListener {
+class GameActivity : Activity(), InputManager.InputDeviceListener, OnlineGame.Events {
 
     private lateinit var repo: GameRepository
     private lateinit var settings: Settings
@@ -54,6 +63,7 @@ class GameActivity : Activity(), InputManager.InputDeviceListener {
     private val ui = Handler(Looper.getMainLooper())
     private var usualPriority = Process.THREAD_PRIORITY_DEFAULT
     private lateinit var renderer: Renderer
+    private lateinit var online: OnlineGame
     private val vsync = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
             Choreographer.getInstance().postFrameCallback(this)
@@ -77,6 +87,9 @@ class GameActivity : Activity(), InputManager.InputDeviceListener {
         val path = intent.getStringExtra(EXTRA_PATH) ?: return finish()
         console = Console.fromKey(intent.getStringExtra(EXTRA_CONSOLE) ?: "") ?: return finish()
         crc = intent.getStringExtra(EXTRA_CRC) ?: ""
+        val start = Start.entries[intent.getIntExtra(EXTRA_START, Start.TITLE_SCREEN.ordinal)]
+        @Suppress("DEPRECATION")
+        val seat = intent.getSerializableExtra(EXTRA_SEAT) as Seat?
 
         val core = repo.corePath(console)
         if (!core.exists()) {
@@ -98,7 +111,7 @@ class GameActivity : Activity(), InputManager.InputDeviceListener {
             return
         }
         applyScreenSettings()
-        if (intent.getBooleanExtra(EXTRA_RESUME, false)) {
+        if (start == Start.CONTINUE) {
             val result = NativeEngine.loadSlot(handle, 0)
             if (result.startsWith("OK:")) toast(result.removePrefix("OK:"))
         }
@@ -115,7 +128,16 @@ class GameActivity : Activity(), InputManager.InputDeviceListener {
             renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY  // when vsync asks
         }
         setContentView(glView)
+        val notice = layoutInflater.inflate(R.layout.notice, null) as TextView
+        addContentView(
+            notice,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER,
+            ),
+        )
         hideSystemBars()
+        online = OnlineGame(this, handle, RoomGame(crc, console.key, title()), notice, this)
+        if (seat != null) online.join(seat) else if (start == Start.ONLINE) online.invite()
         (getSystemService(Context.INPUT_SERVICE) as InputManager).registerInputDeviceListener(this, ui)
     }
 
@@ -128,8 +150,12 @@ class GameActivity : Activity(), InputManager.InputDeviceListener {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
         Choreographer.getInstance().postFrameCallback(vsync)
         NativeEngine.startAudio(handle)
-        if (menu == null) NativeEngine.setPaused(handle, false)
+        goOn()
     }
+
+    /** Lets the game run, unless something is still open on top of it. */
+    private fun goOn() =
+        NativeEngine.setPaused(handle, menu != null || submenuOpen || online.isConnecting || isFinishing)
 
     override fun onPause() {
         if (handle != 0L) {
@@ -144,8 +170,10 @@ class GameActivity : Activity(), InputManager.InputDeviceListener {
 
     override fun onDestroy() {
         (getSystemService(Context.INPUT_SERVICE) as InputManager).unregisterInputDeviceListener(this)
+        ui.removeCallbacksAndMessages(null)
         menu?.dismiss()
         if (handle != 0L) {
+            online.leave()
             NativeEngine.close(handle)  // saves, then unloads the core
             handle = 0L
         }
@@ -162,7 +190,7 @@ class GameActivity : Activity(), InputManager.InputDeviceListener {
         if (!PlayerSlots.isGameController(device)) {
             // Fire TV remote: Back or Menu opens the pause menu.
             if (down && event.repeatCount == 0 && ControllerMapper.isMenuKey(event.keyCode)) {
-                openMenu()
+                openMenuAfterKey()
                 return true
             }
             return super.dispatchKeyEvent(event)
@@ -171,7 +199,7 @@ class GameActivity : Activity(), InputManager.InputDeviceListener {
         val port = players.slotFor(device!!) ?: return true  // a third controller is ignored
         val keyCode = ControllerMapper.keyCodeOf(event)
         if (ControllerMapper.isMenuKey(keyCode)) {
-            if (down && event.repeatCount == 0) openMenu()
+            if (down && event.repeatCount == 0) openMenuAfterKey()
             return true
         }
         if (event.repeatCount > 0) return true
@@ -181,7 +209,7 @@ class GameActivity : Activity(), InputManager.InputDeviceListener {
             if (mask and (RetroPad.START or RetroPad.SELECT) == (RetroPad.START or RetroPad.SELECT)) {
                 mapper.clear(port)
                 NativeEngine.setButtons(handle, port, 0)
-                openMenu()
+                openMenuAfterKey()
             } else {
                 NativeEngine.setButtons(handle, port, mask)
             }
@@ -212,47 +240,56 @@ class GameActivity : Activity(), InputManager.InputDeviceListener {
 
     // ---- pause menu ---------------------------------------------------------------
 
+    /** Android may never give the keys to a window that is opened while it still handles a key. */
+    private fun openMenuAfterKey() {
+        ui.post(::openMenu)
+    }
+
     private fun openMenu() {
-        if (menu != null || handle == 0L) return
+        if (menu != null || handle == 0L || online.isConnecting) return
         NativeEngine.setPaused(handle, true)
-        val mode = settings.screenMode(console, crc)
-        val items = arrayOf(
-            "Resume",
-            "Save game",
-            "Load game",
-            "Screen size: ${mode.label}",
-            "Run-ahead: ${if (settings.runahead) "On" else "Off"}",
-            "Swap players",
-            "Restart game",
-            "Quit",
-        )
+        val lines = menuLines()
+        val ping = online.status?.roundTripMs?.let { " — online, $it ms" } ?: ""
         menu = dialog()
-            .setTitle(intent.getStringExtra(EXTRA_TITLE) ?: "Paused")
-            .setItems(items) { _, which ->
-                when (which) {
-                    1 -> chooseSlot(save = true)
-                    2 -> chooseSlot(save = false)
-                    3 -> chooseScreenMode()
-                    4 -> {
-                        settings.runahead = !settings.runahead
-                        NativeEngine.setRunahead(handle, settings.runahead)
-                    }
-                    5 -> {
-                        players.swap()
-                        mapper.swapPlayers()
-                        toast("Players swapped")
-                    }
-                    6 -> NativeEngine.reset(handle)
-                    7 -> finish()
-                }
-            }
+            .setTitle(title() + ping)
+            .setItems(lines.map { it.first }.toTypedArray()) { _, which -> lines[which].second() }
             .setOnDismissListener {
                 menu = null
-                if (!isFinishing && handle != 0L && !submenuOpen) NativeEngine.setPaused(handle, false)
+                if (handle != 0L) goOn()
             }
             .create()
             .also { gamepadFriendly(it) }
         menu?.show()
+    }
+
+    /** What the pause menu offers, and what each line does. The game of a guest is the host's. */
+    private fun menuLines(): List<Pair<String, () -> Unit>> = buildList {
+        val together = online.isPlaying
+        add("Resume" to {})
+        if (!online.isGuest) {
+            add("Save game" to { chooseSlot(save = true) })
+            add("Load game" to { chooseSlot(save = false) })
+        }
+        add("Screen size: ${settings.screenMode(console, crc).label}" to ::chooseScreenMode)
+        if (!together) {
+            if (intent.getBooleanExtra(EXTRA_CAN_BE_ONLINE, false)) {
+                add(getString(R.string.play_online) to { online.invite() })
+            }
+            add("Run-ahead: ${if (settings.runahead) "On" else "Off"}" to {
+                settings.runahead = !settings.runahead
+                NativeEngine.setRunahead(handle, settings.runahead)
+            })
+            add("Swap players" to {
+                players.swap()
+                mapper.swapPlayers()
+                toast("Players swapped")
+            })
+        }
+        if (!online.isGuest) {
+            add("Restart game" to { NativeEngine.reset(handle) })
+            if (together) add("Play on alone" to { online.leave() })
+        }
+        add("Quit" to ::finish)
     }
 
     private var submenuOpen = false
@@ -273,7 +310,7 @@ class GameActivity : Activity(), InputManager.InputDeviceListener {
             .setItems(labels) { _, which -> if (save) saveTo(slots[which]) else loadFrom(slots[which]) }
             .setOnDismissListener {
                 submenuOpen = false
-                if (menu == null && !isFinishing) NativeEngine.setPaused(handle, false)
+                goOn()
             }
             .create().also { gamepadFriendly(it) }.show()
     }
@@ -310,9 +347,26 @@ class GameActivity : Activity(), InputManager.InputDeviceListener {
             }
             .setOnDismissListener {
                 submenuOpen = false
-                if (menu == null && !isFinishing) NativeEngine.setPaused(handle, false)
+                goOn()
             }
             .create().also { gamepadFriendly(it) }.show()
+    }
+
+    // ---- online play ----------------------------------------------------------------
+
+    override fun onConnected() {
+        toast(getString(if (online.isGuest) R.string.online_player_2 else R.string.online_player_1))
+        goOn()
+    }
+
+    override fun onGaveUp() {
+        if (online.isGuest) finish() else goOn()
+    }
+
+    override fun onEnded(why: String) {
+        if (online.isGuest) return showErrorAndClose(why, title())
+        toast(getString(R.string.online_play_on, why))
+        if (!submenuOpen) openMenu()  // so the game doesn't go on without anybody
     }
 
     // ---- helpers --------------------------------------------------------------------
@@ -354,14 +408,18 @@ class GameActivity : Activity(), InputManager.InputDeviceListener {
         }
     }
 
-    private fun showErrorAndClose(message: String) {
-        dialog().setTitle("Can't play").setMessage(message)
+    private fun title() = intent.getStringExtra(EXTRA_TITLE) ?: "Paused"
+
+    private fun showErrorAndClose(message: String, title: String = "Can't play") {
+        dialog().setTitle(title).setMessage(message)
             .setPositiveButton("OK") { _, _ -> finish() }
             .setOnCancelListener { finish() }
             .show()
+            .getButton(AlertDialog.BUTTON_POSITIVE).requestFocus()  // or the first press only does this
     }
 
-    private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
+    private fun toast(text: String) =
+        Toast.makeText(this, text, if (text.length > 30) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
 
     @Suppress("DEPRECATION")
     private fun hideSystemBars() {
@@ -397,18 +455,25 @@ class GameActivity : Activity(), InputManager.InputDeviceListener {
         private const val PICTURE_WIDTH = 1280
         private const val PICTURE_HEIGHT = 720
 
-        const val EXTRA_PATH = "path"
-        const val EXTRA_CONSOLE = "console"
-        const val EXTRA_CRC = "crc"
-        const val EXTRA_TITLE = "title"
-        const val EXTRA_RESUME = "resume"
+        private const val EXTRA_PATH = "path"
+        private const val EXTRA_CONSOLE = "console"
+        private const val EXTRA_CRC = "crc"
+        private const val EXTRA_TITLE = "title"
+        private const val EXTRA_START = "start"
+        private const val EXTRA_CAN_BE_ONLINE = "canBeOnline"
+        private const val EXTRA_SEAT = "seat"
 
-        fun intent(context: Context, path: String, console: Console, crc: String, title: String, resume: Boolean) =
+        fun intent(context: Context, game: Game, start: Start): Intent =
             Intent(context, GameActivity::class.java)
-                .putExtra(EXTRA_PATH, path)
-                .putExtra(EXTRA_CONSOLE, console.key)
-                .putExtra(EXTRA_CRC, crc)
-                .putExtra(EXTRA_TITLE, title)
-                .putExtra(EXTRA_RESUME, resume)
+                .putExtra(EXTRA_PATH, game.path)
+                .putExtra(EXTRA_CONSOLE, game.console.key)
+                .putExtra(EXTRA_CRC, game.crc)
+                .putExtra(EXTRA_TITLE, game.title)
+                .putExtra(EXTRA_START, start.ordinal)
+                .putExtra(EXTRA_CAN_BE_ONLINE, Rooms.canPlay(game))
+
+        /** For the friend who typed the code. */
+        fun joinIntent(context: Context, game: Game, seat: Seat): Intent =
+            intent(context, game, Start.TITLE_SCREEN).putExtra(EXTRA_SEAT, seat)
     }
 }

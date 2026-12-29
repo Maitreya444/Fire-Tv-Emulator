@@ -25,15 +25,12 @@ class SearchScreen(context: Context, attrs: AttributeSet?) : LinearLayout(contex
 
     private val typedText: TextView
     private val typedHint: View
+    private val keys: KeyPad
     private val suggestions: LinearLayout
     private val heading: TextView
     private val details: TextView
     private val results: VerticalGridView
     private lateinit var cards: CardAdapter
-
-    /** The key you were on: you come back to it from the games and the tabs. */
-    private lateinit var lastKey: View
-    private lateinit var firstKey: View  // "a"
 
     init {
         orientation = VERTICAL
@@ -44,7 +41,15 @@ class SearchScreen(context: Context, attrs: AttributeSet?) : LinearLayout(contex
         heading = findViewById(R.id.resultsHeading)
         details = findViewById(R.id.resultsDetails)
         results = findViewById(R.id.results)
-        makeKeys(findViewById(R.id.keys))
+        keys = findViewById(R.id.keys)
+        keys.setUp(
+            listOf(
+                R.string.key_space to { add(' ') },
+                R.string.key_delete to ::delete,
+                R.string.key_clear to { type("") },
+            ),
+            LETTERS, ::add,
+        )
         for (i in 0 until suggestions.childCount) {
             (suggestions.getChildAt(i) as TextView).setOnClickListener { line ->
                 type((line as TextView).text.toString())
@@ -64,12 +69,12 @@ class SearchScreen(context: Context, attrs: AttributeSet?) : LinearLayout(contex
     fun open(search: GameSearch, youMayLike: List<Game>) {
         this.search = search
         this.youMayLike = youMayLike
-        lastKey = firstKey
+        keys.startAgain()
         type("")
     }
 
     fun focusKeys() {
-        lastKey.requestFocus()
+        keys.lastKey.requestFocus()
     }
 
     /** Back goes from the games to the letters. Returns false if you are there already. */
@@ -94,30 +99,6 @@ class SearchScreen(context: Context, attrs: AttributeSet?) : LinearLayout(contex
         focusKeys()  // first, because the game or suggestion you are on may go away
         change()
         return true
-    }
-
-    private fun makeKeys(keys: LinearLayout) {
-        val inflater = LayoutInflater.from(context)
-        fun row() = LinearLayout(context).also(keys::addView)
-        fun addKey(row: LinearLayout, label: String, onClick: () -> Unit): View {
-            val key = inflater.inflate(R.layout.search_key, row, false) as TextView
-            key.text = label
-            key.setOnClickListener { onClick() }
-            key.setOnFocusChangeListener { view, focused -> if (focused) lastKey = view }
-            row.addView(key)
-            return key
-        }
-        row().let {
-            addKey(it, context.getString(R.string.key_space)) { add(' ') }
-            addKey(it, context.getString(R.string.key_delete)) { delete() }
-            addKey(it, context.getString(R.string.key_clear)) { type("") }
-        }
-        for (letters in LETTERS.chunked(KEYS_IN_A_ROW)) {
-            val row = row()
-            for (letter in letters) addKey(row, letter.toString()) { add(letter) }
-        }
-        firstKey = (keys.getChildAt(1) as LinearLayout).getChildAt(0)
-        lastKey = firstKey
     }
 
     private fun delete() = type(typed.dropLast(1))
@@ -161,15 +142,15 @@ class SearchScreen(context: Context, attrs: AttributeSet?) : LinearLayout(contex
 
     // ---- moving around ---------------------------------------------------------
 
-    /** Coming down from the tabs you land on the key you were on, not on whichever is nearest. */
+    /** Coming down from the tabs you land on the keys, not on the games. */
     override fun addFocusables(views: ArrayList<View>, direction: Int, focusableMode: Int) {
-        if (!hasFocus() && direction == FOCUS_DOWN) lastKey.addFocusables(views, direction, focusableMode)
+        if (!hasFocus() && direction == FOCUS_DOWN) keys.addFocusables(views, direction, focusableMode)
         else super.addFocusables(views, direction, focusableMode)
     }
 
-    /** The same when you go left out of the games. */
+    /** Left out of the games you land on the key you were on. */
     override fun focusSearch(focused: View?, direction: Int): View? =
-        if (direction == FOCUS_LEFT && results.hasFocus()) lastKey else super.focusSearch(focused, direction)
+        if (direction == FOCUS_LEFT && results.hasFocus()) keys.lastKey else super.focusSearch(focused, direction)
 
     private val showResultsAgain = ViewTreeObserver.OnGlobalFocusChangeListener { _, _ ->
         if (isShown && !results.hasFocus()) showResults(cards.itemCount)
@@ -187,7 +168,6 @@ class SearchScreen(context: Context, attrs: AttributeSet?) : LinearLayout(contex
 
     private companion object {
         const val LETTERS = "abcdefghijklmnopqrstuvwxyz1234567890"
-        const val KEYS_IN_A_ROW = 6
         const val LONGEST = 30
     }
 }

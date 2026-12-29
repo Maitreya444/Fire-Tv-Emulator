@@ -6,11 +6,13 @@
 #include "oboe_audio.h"
 
 #include "khel/emulator.h"
+#include "khel/ice_link.h"
 #include "khel/viewport.h"
 
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <string>
 
 namespace khel::android {
 
@@ -38,6 +40,15 @@ public:
     // Any thread
     void set_screen(const ScreenSettings& s);
 
+    // Online play, all from the UI thread. open_online() looks for this home's addresses;
+    // online_description() has them once it isn't empty. A guest knows the host's
+    // already and starts at once. A host starts with connect_online(), when a friend has come.
+    bool open_online(OnlineRole role, std::uint64_t key, const IceServers& servers,
+                     const std::string& friends_description, std::string& error);
+    std::string online_description() const;
+    bool connect_online(const std::string& friends_description);
+    void stop_online();
+
 private:
     // GL thread. Every few seconds: a log line if the sound had gaps, so
     // `adb logcat -s khel` shows audio trouble while someone plays.
@@ -47,6 +58,9 @@ private:
     OboeAudio audio_;  // after emulator_: destroyed first
     GlRenderer renderer_;
     FrameTiming timing_;
+    std::shared_ptr<IceLink> link_;
+    OnlineRole online_role_ = OnlineRole::Host;
+    std::uint64_t online_key_ = 0;
     std::mutex screen_mutex_;
     ScreenSettings screen_;
     std::int64_t next_health_log_ns_ = 0;

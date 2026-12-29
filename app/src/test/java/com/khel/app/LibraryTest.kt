@@ -29,6 +29,13 @@ class LibraryTest {
     }
 
     @Test
+    fun playingWithAFriendNeedsAServer() {
+        val pages = Library(games, emptyMap(), online = true).pages
+        assertEquals(listOf(Page.Search, Page.Online, Page.Home), pages.take(3))
+        assertEquals(emptyList<Page>(), Library(emptyList(), emptyMap(), online = true).pages)
+    }
+
+    @Test
     fun homeShowsConsolesThenGenres() = assertEquals(
         mapOf(
             "NES" to listOf("Knight", "Moon"),

@@ -1,0 +1,17 @@
+%% The picture in the README. Paste this into https://mermaid.live to change it, then save it as
+%% docs/screenshots/architecture.png.
+flowchart TD
+    pad["🎮 Your controller"] --> app
+    files["📁 Your games"] --> app
+    subgraph khel["The Khel app"]
+        app["1. The screens (Kotlin)<br/>game library, menus, controllers"]
+        app --> bridge["2. The bridge (JNI)<br/>the only door between the two sides"]
+        bridge --> engine["3. The engine (C++)<br/>runs the game, about 60 pictures a second"]
+        engine --> core["4. The emulators<br/>act like the old consoles"]
+    end
+    engine --> out["What you get<br/>📺 Picture on the TV<br/>🔊 Sound<br/>💾 Saved games"]
+    classDef part fill:#ffffff,stroke:#E32636,stroke-width:2px,color:#141414
+    classDef io fill:#f2f2f2,stroke:#8a8a8a,color:#141414
+    class app,bridge,engine,core part
+    class pad,files,out io
+    style khel fill:#fff5f5,stroke:#E32636,color:#141414

@@ -130,20 +130,7 @@ You can swap them in the menu.
 
 Think of the app as four parts that work together:
 
-```mermaid
-flowchart TD
-    pad["🎮 Your controller"] --> app
-    files["📁 Your games"] --> app
-    subgraph khel["The Khel app"]
-        app["1. The screens (Kotlin)<br/>game library, menus, controllers"]
-        app --> bridge["2. The bridge (JNI)<br/>the only door between the two sides"]
-        bridge --> engine["3. The engine (C++)<br/>runs the game, about 60 pictures a second"]
-        engine --> core["4. The emulators<br/>act like the old consoles"]
-    end
-    engine --> tv["📺 Picture on the TV"]
-    engine --> sound["🔊 Sound"]
-    engine --> saves["💾 Saved games"]
-```
+<img src="docs/screenshots/architecture.png" width="600" alt="Controller and games go to the screens, then the bridge, the engine and the emulators. The engine makes picture, sound and saved games.">
 
 1. **The screens** are what you see: the library, the menus and Settings. This part also listens to the controllers.
 2. **The bridge** carries messages between the screens and the engine. All messages use this one door,

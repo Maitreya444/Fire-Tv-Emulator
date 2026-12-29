@@ -175,9 +175,8 @@ Do you write code? [docs/architecture.md](docs/architecture.md) has all the deta
 
 | Part | How it is going |
 |---|---|
-| Game library, saves, two controllers | Works on a real Fire TV Stick |
+| Game library, search, saves, two controllers | Works on a real Fire TV Stick |
 | NES, SNES, Game Boy, Mega Drive and Master System games | Work on a real Fire TV Stick |
-| Search | Works in our tests on a computer. Not tried on a real stick yet |
 | Game Gear games | Work in our tests on a computer. Not tried on a real stick yet |
 | Sending games to the stick from a web page | Not made yet |
 
